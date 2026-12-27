@@ -144,7 +144,7 @@ private fun ApiCredentialsScreen(
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(apiId, onApiId, Modifier.fillMaxWidth(), label = { Text("API ID") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(apiHash, onApiHash, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true)
+        OutlinedTextField(apiHash, onApiHash, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
         Spacer(Modifier.height(18.dp))
         Button(onClick = onContinue, Modifier.fillMaxWidth(), enabled = apiId.toIntOrNull()?.let { it > 0 } == true && apiHash.isNotBlank()) {
             Text("Подключить")
