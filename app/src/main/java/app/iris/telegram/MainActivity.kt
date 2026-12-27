@@ -49,6 +49,8 @@ private fun IrisApp() {
     var apiHash by remember { mutableStateOf(savedApiHash) }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var emailCode by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var messageText by remember { mutableStateOf("") }
     var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
@@ -93,6 +95,18 @@ private fun IrisApp() {
                     subtitle = "Введите код, который Telegram отправил вам.",
                     value = code, onValue = { code = it }, button = "Подтвердить",
                     keyboard = KeyboardType.Number, onSubmit = { TdLibManager.submitCode(code) }
+                )
+                auth is IrisAuthState.WaitingEmailAddress -> AuthInputScreen(
+                    title = "Электронная почта",
+                    subtitle = "Введите адрес электронной почты для подтверждения входа.",
+                    value = email, onValue = { email = it }, button = "Продолжить",
+                    keyboard = KeyboardType.Email, onSubmit = { TdLibManager.submitEmailAddress(email) }
+                )
+                auth is IrisAuthState.WaitingEmailCode -> AuthInputScreen(
+                    title = "Код из почты",
+                    subtitle = "Введите код, отправленный Telegram на вашу почту.",
+                    value = emailCode, onValue = { emailCode = it }, button = "Подтвердить",
+                    keyboard = KeyboardType.Number, onSubmit = { TdLibManager.submitEmailCode(emailCode) }
                 )
                 auth is IrisAuthState.WaitingPassword -> AuthInputScreen(
                     title = "Облачный пароль",
