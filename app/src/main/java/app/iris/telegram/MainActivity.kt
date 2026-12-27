@@ -1,6 +1,12 @@
 package app.iris.telegram
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.webkit.MimeTypeMap
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
@@ -10,6 +16,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +29,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
@@ -246,7 +255,7 @@ private fun IrisApp(
                             TdLibManager.sendMessage(chat.id, outgoing)
                             messageText = ""
                         }
-                    }, { selectedChat = null })
+                    }, { selectedChat = null }, { /* attachment picker is owned by ChatScreen */ })
                 }
                 auth is IrisAuthState.Ready -> ChatListScreen(
                     chats = chats,
@@ -452,8 +461,56 @@ private fun ChatListScreen(
 @Composable
 private fun ChatScreen(
     chat: IrisChat, messages: List<IrisMessage>, messagesLoaded: Boolean, text: String,
-    messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
+    messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit,
+    onAttach: () -> Unit
 ) {
+    val context = LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            Thread {
+                var copiedFile: File? = null
+                try {
+                    val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+                    val directory = File(context.cacheDir, "iris_uploads").apply { mkdirs() }
+                    val suffix = extension?.let { ".$it" } ?: ""
+                    copiedFile = File(directory, "upload_${UUID.randomUUID()}$suffix")
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Не удалось прочитать выбранный файл")
+                    input.use { source ->
+                        FileOutputStream(copiedFile!!).use { target ->
+                            val buffer = ByteArray(64 * 1024)
+                            var totalBytes = 0L
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                totalBytes += count
+                                if (totalBytes > 100L * 1024L * 1024L) {
+                                    throw IllegalArgumentException("Максимальный размер файла — 100 МБ")
+                                }
+                                target.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    val readyFile = copiedFile!!
+                    Handler(Looper.getMainLooper()).post {
+                        TdLibManager.sendMedia(chat.id, readyFile.absolutePath, mimeType.startsWith("image/")) { error ->
+                            if (error != null) {
+                                Toast.makeText(context, "Не удалось отправить файл: $error", Toast.LENGTH_LONG).show()
+                            } else {
+                                Toast.makeText(context, "Файл передан Telegram для отправки", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    copiedFile?.delete()
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(context, error.message ?: "Не удалось подготовить файл", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(IrisPanel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Color.White) }
@@ -489,6 +546,9 @@ private fun ChatScreen(
             }
         }
         Row(Modifier.fillMaxWidth().background(IrisPanel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }) {
+                Icon(Icons.Default.AttachFile, contentDescription = "Прикрепить фото или файл", tint = IrisAccent)
+            }
             OutlinedTextField(value = text, onValueChange = onText, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, maxLines = 4, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend() }))
             IconButton(onClick = onSend, enabled = text.isNotBlank()) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить", tint = IrisAccent)
