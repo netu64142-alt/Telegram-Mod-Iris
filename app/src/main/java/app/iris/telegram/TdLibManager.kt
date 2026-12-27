@@ -19,6 +19,8 @@ data class IrisChat(
 )
 
 data class IrisMessage(val id: Long, val text: String, val outgoing: Boolean)
+data class IrisContact(val id: Long, val name: String, val username: String, val phone: String)
+data class IrisProfile(val id: Long, val name: String, val username: String, val phone: String, val isPremium: Boolean)
 
 sealed class IrisAuthState {
     data object NotConfigured : IrisAuthState()
@@ -54,6 +56,12 @@ object TdLibManager {
     val messages: StateFlow<List<IrisMessage>> = _messages
     private val _messagesLoaded = MutableStateFlow(false)
     val messagesLoaded: StateFlow<Boolean> = _messagesLoaded
+    private val _contacts = MutableStateFlow<List<IrisContact>>(emptyList())
+    val contacts: StateFlow<List<IrisContact>> = _contacts
+    private val _contactsLoaded = MutableStateFlow(false)
+    val contactsLoaded: StateFlow<Boolean> = _contactsLoaded
+    private val _profile = MutableStateFlow<IrisProfile?>(null)
+    val profile: StateFlow<IrisProfile?> = _profile
     @Volatile private var activeChatId: Long = 0L
 
     fun start(context: Context, apiId: Int, apiHash: String) {
@@ -135,6 +143,7 @@ object TdLibManager {
                     }
                     TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
                         main.post { _authState.value = IrisAuthState.Ready }
+                        refreshAccountData()
                         client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 1000)) { result ->
                             when (result) {
                                 is TdApi.Ok -> main.post { _chatsLoaded.value = true }
@@ -183,6 +192,49 @@ object TdLibManager {
                         if (it.id == item.chatId) it.copy(lastMessage = preview) else it
                     }
                 }
+            }
+        }
+    }
+
+    fun refreshAccountData() {
+        val active = client ?: return
+        active.send(TdApi.GetMe()) { result ->
+            if (result is TdApi.User) {
+                val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ")
+                main.post {
+                    _profile.value = IrisProfile(result.id, name.ifBlank { "Telegram" }, result.usernames?.activeUsernames?.firstOrNull() ?: result.username, result.phoneNumber, result.isPremium)
+                }
+            }
+        }
+        active.send(TdApi.GetContacts()) { result ->
+            if (result is TdApi.Users) {
+                val mapped = result.userIds.mapNotNull { userId ->
+                    // User details are fetched individually below; GetContacts supplies stable IDs.
+                    userId.takeIf { it > 0 }?.let { IrisContact(it, "Загрузка…", "", "") }
+                }
+                main.post { _contacts.value = mapped; _contactsLoaded.value = true }
+                mapped.forEach { contact ->
+                    active.send(TdApi.GetUser(contact.id)) { userResult ->
+                        if (userResult is TdApi.User) {
+                            val name = listOf(userResult.firstName, userResult.lastName).filter { it.isNotBlank() }.joinToString(" ")
+                            val updated = IrisContact(userResult.id, name.ifBlank { "Пользователь" }, userResult.usernames?.activeUsernames?.firstOrNull() ?: userResult.username, userResult.phoneNumber)
+                            main.post { _contacts.value = _contacts.value.map { if (it.id == updated.id) updated else it } }
+                        }
+                    }
+                }
+            } else if (result is TdApi.Error) {
+                main.post { _contactsLoaded.value = true }
+            }
+        }
+    }
+
+    fun openContact(userId: Long, onReady: (IrisChat?) -> Unit) {
+        client?.send(TdApi.CreatePrivateChat(userId, true)) { result ->
+            if (result is TdApi.Chat) {
+                updateChat(result)
+                main.post { onReady(IrisChat(result.id, result.title, result.lastMessage?.let { messagePreview(it) } ?: "", "Личные")) }
+            } else {
+                main.post { onReady(null) }
             }
         }
     }
