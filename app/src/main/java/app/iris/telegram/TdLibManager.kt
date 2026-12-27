@@ -685,6 +685,7 @@ object TdLibManager {
     fun translateMessage(messageId: Long, targetLanguage: String = "ru", onResult: (String?) -> Unit = {}) {
         val active = client
         val generation = clientGeneration
+        val chatId = activeChatId
         val message = _messages.value.firstOrNull { it.id == messageId }
         if (active == null || message == null || message.text.isBlank()) {
             main.post { onResult("Текст сообщения недоступен для перевода") }
@@ -696,8 +697,8 @@ object TdLibManager {
         active.send(
             TdApi.TranslateText(TdApi.FormattedText(message.text, emptyArray()), targetLanguage, "neutral")
         ) { result ->
-            if (generation == clientGeneration) main.post {
-                if (generation != clientGeneration) return@post
+            if (generation == clientGeneration && chatId == activeChatId) main.post {
+                if (generation != clientGeneration || chatId != activeChatId) return@post
                 when (result) {
                     is TdApi.FormattedText -> {
                         _messages.value = _messages.value.map {
