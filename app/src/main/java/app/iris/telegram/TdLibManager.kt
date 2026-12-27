@@ -331,17 +331,18 @@ object TdLibManager {
     }
 
     fun sendMedia(chatId: Long, localPath: String, isPhoto: Boolean, onResult: (String?) -> Unit) {
-        val inputFile = TdApi.InputFileLocal(localPath)
+        val localFile = TdApi.InputFileLocal(localPath)
         val content: TdApi.InputMessageContent = if (isPhoto) {
+            val inputPhoto = TdApi.InputPhoto().apply { photo = localFile }
             TdApi.InputMessagePhoto().apply {
-                photo = inputFile
+                photo = inputPhoto
                 caption = TdApi.FormattedText("", emptyArray())
             }
         } else {
+            val inputDocument = TdApi.InputDocument().apply { document = localFile }
             TdApi.InputMessageDocument().apply {
-                document = inputFile
+                document = inputDocument
                 caption = TdApi.FormattedText("", emptyArray())
-                disableContentTypeDetection = false
             }
         }
         val activeClient = client
