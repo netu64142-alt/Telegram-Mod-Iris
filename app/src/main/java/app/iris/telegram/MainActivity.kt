@@ -273,8 +273,10 @@ private fun IrisApp(
                     ChatScreen(chat, messages, messagesLoaded, messageText, messageFontSize, { messageText = it }, {
                         val outgoing = messageText.trim()
                         if (outgoing.isNotEmpty()) {
-                            TdLibManager.sendMessage(chat.id, outgoing)
-                            messageText = ""
+                            TdLibManager.sendMessage(chat.id, outgoing) { error ->
+                                if (error == null) messageText = ""
+                                else Toast.makeText(context, "Не удалось отправить сообщение: $error", Toast.LENGTH_LONG).show()
+                            }
                         }
                     }, { body, sendAt ->
                         TdLibManager.scheduleMessage(chat.id, body, sendAt) { error ->
@@ -722,8 +724,9 @@ private fun ChatScreen(
                                                         if (error != null) Toast.makeText(context, "Перевод недоступен: $error", Toast.LENGTH_LONG).show()
                                                     }
                                                 },
+                                                enabled = !message.translationInProgress,
                                                 contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
-                                            ) { Text("Перевести на русский", fontSize = 11.sp) }
+                                            ) { Text(if (message.translationInProgress) "Перевожу…" else "Перевести на русский", fontSize = 11.sp) }
                                         }
                                     }
                                     if (message.mediaFileId != null) {
