@@ -1,0 +1,57 @@
+name: Android APK with official TDLib
+
+on:
+  workflow_run:
+    workflows: ["Build official TDLib for Android"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Iris source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Download TDLib artifact from completed build
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: tdlib-android.yml
+          run_id: ${{ github.event.workflow_run.id }}
+          name: Iris-TDLib-Android-1.8.73
+          path: tdlib-artifact
+          if_no_artifact_found: fail
+      - name: Install Android SDK tools
+        uses: android-actions/setup-android@v3
+      - name: Prepare official TDLib Java bindings and native libraries
+        run: |
+          mkdir -p app/src/main/jniLibs
+          unzip -q tdlib-artifact/tdlib.zip -d tdlib-unpacked
+          test -f tdlib-unpacked/tdlib/java/org/drinkless/tdlib/Client.java
+          cp -R tdlib-unpacked/tdlib/java/org app/src/main/java/
+          cp -R tdlib-unpacked/tdlib/libs/* app/src/main/jniLibs/
+          find app/src/main/jniLibs -type f -name '*.so' -print
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK with TDLib
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Iris-Android-with-TDLib
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
