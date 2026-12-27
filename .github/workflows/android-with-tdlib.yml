@@ -4,6 +4,16 @@ on:
   workflow_run:
     workflows: ["Build official TDLib for Android"]
     types: [completed]
+  push:
+    branches: ["main"]
+    paths:
+      - "app/**"
+      - "app/build.gradle.kts"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "licenses/**"
+      - ".github/workflows/android-with-tdlib.yml"
 
 permissions:
   actions: read
@@ -11,17 +21,29 @@ permissions:
 
 jobs:
   build:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Iris source
         uses: actions/checkout@v4
+      - name: Resolve successful TDLib build run
+        id: tdlib-run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            echo "run_id=${{ github.event.workflow_run.id }}" >> "$GITHUB_OUTPUT"
+          else
+            run_id=$(gh run list --workflow tdlib-android.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            test -n "$run_id"
+            echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          fi
       - name: Download TDLib artifact from completed build
         uses: actions/download-artifact@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run_id: ${{ github.event.workflow_run.id }}
+          run_id: ${{ steps.tdlib-run.outputs.run_id }}
           name: Iris-TDLib-Android-1.8.73
           path: tdlib-artifact
           if_no_artifact_found: fail
