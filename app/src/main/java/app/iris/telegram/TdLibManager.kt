@@ -425,8 +425,10 @@ object TdLibManager {
         pendingAccountApiId = apiId
         pendingAccountApiHash = apiHash
         _authState.value = IrisAuthState.Connecting
+        val generation = clientGeneration
         active.send(TdApi.Close()) { result ->
-            if (result is TdApi.Error) main.post {
+            if (generation == clientGeneration && result is TdApi.Error) main.post {
+                if (generation != clientGeneration || !accountSwitchInProgress) return@post
                 pendingAccountKey = null
                 pendingAccountApiId = 0
                 pendingAccountApiHash = ""
