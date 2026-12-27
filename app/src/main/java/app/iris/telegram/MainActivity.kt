@@ -643,6 +643,8 @@ private fun SettingsScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Интерфейс как в Telegram", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Switch(checked = telegramStyle, onCheckedChange = onTelegramStyleChange)
+            }
+            Spacer(Modifier.height(4.dp))
             Text(if (telegramStyle) "Сине-тёмное оформление Telegram" else "Фиолетовое оформление Iris", color = Color.LightGray, fontSize = 12.sp)
         }
         Spacer(Modifier.height(12.dp))
