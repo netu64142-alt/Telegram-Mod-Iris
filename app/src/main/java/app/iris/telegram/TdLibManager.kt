@@ -662,27 +662,28 @@ object TdLibManager {
     }
 
     fun openChat(chatId: Long, markAsRead: Boolean = true) {
+        val active = client ?: return
+        val generation = clientGeneration
         activeChatId = chatId
         _messages.value = emptyList()
         _messagesLoaded.value = false
-        client?.send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
-            if (result is TdApi.Messages) {
+        active.send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
+            if (generation == clientGeneration && result is TdApi.Messages) {
                 val loaded = result.messages.map { toIrisMessage(it) }.reversed()
                 val unreadIds = result.messages.filterNot { it.isOutgoing }.map { it.id }.toLongArray()
                 main.post {
-                    // Ignore stale history responses after the user has switched to another chat.
-                    if (activeChatId == chatId) {
+                    // Account generation and chat ID both have to match before applying data.
+                    if (generation == clientGeneration && activeChatId == chatId) {
                         _messages.value = loaded.distinctBy { it.id }
                         _messagesLoaded.value = true
-                        // Only mark incoming messages read while this chat is still visible.
                         if (markAsRead && unreadIds.isNotEmpty()) {
-                            client?.send(TdApi.ViewMessages(chatId, unreadIds, null, true), null)
+                            active.send(TdApi.ViewMessages(chatId, unreadIds, null, true), null)
                         }
                     }
                 }
-            } else if (result is TdApi.Error) {
+            } else if (generation == clientGeneration && result is TdApi.Error) {
                 main.post {
-                    if (activeChatId == chatId) {
+                    if (generation == clientGeneration && activeChatId == chatId) {
                         _messagesLoaded.value = true
                         stateBeforeError = _authState.value
                         _authState.value = IrisAuthState.Error(result.message)
