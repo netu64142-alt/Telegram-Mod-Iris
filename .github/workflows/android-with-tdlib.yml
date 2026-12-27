@@ -35,10 +35,13 @@ jobs:
             echo "run_id=${{ github.event.workflow_run.id }}" >> "$GITHUB_OUTPUT"
           else
             run_id=$(gh run list --workflow tdlib-android.yml --limit 20 --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')
-            test -n "$run_id"
             echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+            if [ -z "$run_id" ]; then
+              echo "TDLib is not built yet; this APK run will be skipped."
+            fi
           fi
       - name: Download TDLib artifact from completed build
+        if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         uses: actions/download-artifact@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -48,8 +51,10 @@ jobs:
           path: tdlib-artifact
           if_no_artifact_found: fail
       - name: Install Android SDK tools
+        if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         uses: android-actions/setup-android@v3
       - name: Prepare official TDLib Java bindings and native libraries
+        if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         run: |
           mkdir -p app/src/main/jniLibs
           unzip -q tdlib-artifact/tdlib.zip -d tdlib-unpacked
@@ -60,20 +65,24 @@ jobs:
           mkdir -p app/src/main/assets/licenses
           cp licenses/*.txt app/src/main/assets/licenses/
       - name: Set up Java
+        if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - name: Set up Gradle
+        if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
       - name: Build debug APK with TDLib
+        if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         run: gradle --no-daemon :app:assembleDebug -PtelegramApiId="$TELEGRAM_API_ID" -PtelegramApiHash="$TELEGRAM_API_HASH"
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
       - name: Upload APK
+        if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Iris-Android-with-TDLib
