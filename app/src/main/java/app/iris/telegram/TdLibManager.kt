@@ -627,12 +627,14 @@ object TdLibManager {
 
     fun getScheduledMessages(chatId: Long, onResult: (List<IrisMessage>, String?) -> Unit) {
         val active = client
+        val generation = clientGeneration
         if (active == null) {
             main.post { onResult(emptyList(), "Нет подключения к Telegram") }
             return
         }
         active.send(TdApi.GetChatScheduledMessages(chatId)) { result ->
-            main.post {
+            if (generation == clientGeneration) main.post {
+                if (generation != clientGeneration) return@post
                 when (result) {
                     is TdApi.Messages -> onResult(result.messages.map { toIrisMessage(it) }.sortedBy { it.date }, null)
                     is TdApi.Error -> onResult(emptyList(), result.message)
@@ -644,6 +646,7 @@ object TdLibManager {
 
     fun translateMessage(messageId: Long, targetLanguage: String = "ru", onResult: (String?) -> Unit = {}) {
         val active = client
+        val generation = clientGeneration
         val message = _messages.value.firstOrNull { it.id == messageId }
         if (active == null || message == null || message.text.isBlank()) {
             main.post { onResult("Текст сообщения недоступен для перевода") }
@@ -655,7 +658,8 @@ object TdLibManager {
         active.send(
             TdApi.TranslateText(TdApi.FormattedText(message.text, emptyArray()), targetLanguage, "neutral")
         ) { result ->
-            main.post {
+            if (generation == clientGeneration) main.post {
+                if (generation != clientGeneration) return@post
                 when (result) {
                     is TdApi.FormattedText -> {
                         _messages.value = _messages.value.map {
@@ -788,6 +792,7 @@ object TdLibManager {
 
     fun sendMessage(chatId: Long, text: String, onResult: (String?) -> Unit = {}) {
         val active = client
+        val generation = clientGeneration
         if (active == null) {
             main.post { onResult("Нет подключения к Telegram") }
             return
@@ -798,7 +803,8 @@ object TdLibManager {
         }
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
         active.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
-            main.post {
+            if (generation == clientGeneration) main.post {
+                if (generation != clientGeneration) return@post
                 when (result) {
                     is TdApi.Error -> onResult(result.message)
                     is TdApi.Message -> onResult(null)
