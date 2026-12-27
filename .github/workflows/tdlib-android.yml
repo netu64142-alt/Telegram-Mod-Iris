@@ -1,6 +1,10 @@
 name: Build official TDLib for Android
 
 on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - ".github/workflows/tdlib-android.yml"
   workflow_dispatch:
 
 permissions:
