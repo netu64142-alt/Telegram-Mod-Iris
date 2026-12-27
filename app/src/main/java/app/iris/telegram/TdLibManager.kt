@@ -398,7 +398,10 @@ object TdLibManager {
             return
         }
         val options = TdApi.MessageSendOptions().apply {
-            schedulingState = TdApi.MessageSchedulingStateSendAtDate(sendAtEpochSeconds.toInt())
+            schedulingState = TdApi.MessageSchedulingStateSendAtDate().apply {
+                sendDate = sendAtEpochSeconds.toInt()
+                repeatPeriod = 0
+            }
         }
         val content = TdApi.InputMessageText(TdApi.FormattedText(text.trim(), emptyArray()), null, true)
         activeClient.send(TdApi.SendMessage(chatId, 0L, null, options, null, content)) { result ->
