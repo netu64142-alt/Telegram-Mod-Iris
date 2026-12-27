@@ -4,7 +4,7 @@ An Android Telegram client project built with Kotlin and Jetpack Compose.
 
 ## Current status
 
-The app integrates the official TDLib Java client for phone/code/password authorization, chat synchronization, chat history, text sending, scheduled messages, and media sending. Incoming photos, videos, documents, audio, voice notes, animations, and stickers can be requested for download from a message; downloaded photos are previewed in the chat and other downloaded files can be opened with Android apps. TDLib-managed media-cache optimization is available in settings. An optional biometric/device-credential app lock, a read-receipt preference, and local appearance controls are included. Native TDLib and APK CI builds have succeeded, but the current app still requires real-device testing; push notifications, calls, multi-account support, in-app translation, and a complete feature set are not yet finished.
+The app integrates the official TDLib Java client for phone/code/password authorization, chat synchronization, chat history, text sending, scheduled messages, and media sending. Multiple Telegram accounts can be added and switched; each account uses a separate TDLib database directory and a separate encrypted database key. In-chat translation uses Telegram/TDLib translation support. Incoming photos, videos, documents, audio, voice notes, animations, and stickers can be downloaded; downloaded photos are previewed and other files can be opened with Android apps. TDLib-managed media-cache optimization is available in settings. An optional biometric/device-credential app lock, read-receipt preference, automatic scroll-to-latest behavior, and local appearance controls are included. Native TDLib and APK CI builds have succeeded, but the current app still requires real-device testing; push notifications, calls, complete Telegram-style avatars and media presentation, and full real-device validation are not yet finished.
 
 ## Security and privacy
 
@@ -41,8 +41,8 @@ GitHub Actions workflows:
 
 - Complete and validate the official Telegram Database Library (TDLib) integration for the Telegram protocol and encrypted local data storage.
 - Keep Telegram API credentials out of source control. Each user must supply their own API ID and API Hash from https://my.telegram.org/apps; never send login codes or account passwords to the developer.
-- Add push notifications, multi-account switching, in-app translation, and complete account settings.
-- Add free customization and privacy options where Telegram’s API actually permits them. The current build includes adjustable message text size (12–22 sp), saved locally in encrypted preferences.
+- Add push notifications using a configured push provider, integrate VoIP calls/WebRTC, complete the original Telegram-style interface, and finish real-device validation.
+- Add free customization and privacy options where Telegram’s API actually permits them. The current build includes adjustable message text size (12–22 sp), four Iris accent themes, a separate Telegram-style mode, compact chat rows, optional hidden previews, and a read-receipt preference, saved locally in encrypted preferences.
 - Add clear connection-state and retry handling for direct Wi-Fi/mobile connections.
 - Test on real Android devices before describing a build as ready for daily use.
 
