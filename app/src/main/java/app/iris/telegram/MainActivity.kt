@@ -130,7 +130,17 @@ class MainActivity : FragmentActivity() {
                 .setNegativeButtonText("Отмена")
         }
         biometricPromptActive = true
-        prompt.authenticate(builder.build())
+        try {
+            prompt.authenticate(builder.build())
+        } catch (error: Exception) {
+            biometricPromptActive = false
+            appUnlocked = false
+            Toast.makeText(
+                this,
+                "Не удалось открыть окно разблокировки: ${error.message ?: "ошибка"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 }
 
