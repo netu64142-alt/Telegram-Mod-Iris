@@ -28,7 +28,8 @@ data class IrisMessage(
     val mediaKind: String? = null,
     val mediaMimeType: String? = null,
     val mediaProgress: Float? = null,
-    val translatedText: String? = null
+    val translatedText: String? = null,
+    val translationInProgress: Boolean = false
 )
 data class IrisContact(val id: Long, val name: String, val username: String, val phone: String)
 data class IrisProfile(val id: Long, val name: String, val username: String, val phone: String, val isPremium: Boolean)
@@ -388,6 +389,9 @@ object TdLibManager {
             main.post { onResult("Текст сообщения недоступен для перевода") }
             return
         }
+        _messages.value = _messages.value.map {
+            if (it.id == messageId) it.copy(translationInProgress = true) else it
+        }
         active.send(
             TdApi.TranslateText(TdApi.FormattedText(message.text, emptyArray()), targetLanguage, "neutral")
         ) { result ->
@@ -395,12 +399,22 @@ object TdLibManager {
                 when (result) {
                     is TdApi.FormattedText -> {
                         _messages.value = _messages.value.map {
-                            if (it.id == messageId) it.copy(translatedText = result.text) else it
+                            if (it.id == messageId) it.copy(translatedText = result.text, translationInProgress = false) else it
                         }
                         onResult(null)
                     }
-                    is TdApi.Error -> onResult(result.message)
-                    else -> onResult("Telegram не вернул перевод")
+                    is TdApi.Error -> {
+                        _messages.value = _messages.value.map {
+                            if (it.id == messageId) it.copy(translationInProgress = false) else it
+                        }
+                        onResult(result.message)
+                    }
+                    else -> {
+                        _messages.value = _messages.value.map {
+                            if (it.id == messageId) it.copy(translationInProgress = false) else it
+                        }
+                        onResult("Telegram не вернул перевод")
+                    }
                 }
             }
         }
@@ -511,10 +525,25 @@ object TdLibManager {
         }
     }
 
-    fun sendMessage(chatId: Long, text: String) {
+    fun sendMessage(chatId: Long, text: String, onResult: (String?) -> Unit = {}) {
+        val active = client
+        if (active == null) {
+            main.post { onResult("Нет подключения к Telegram") }
+            return
+        }
+        if (text.isBlank()) {
+            main.post { onResult("Нельзя отправить пустое сообщение") }
+            return
+        }
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
-        client?.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
-            if (result is TdApi.Error) postError(result.message)
+        active.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
+            main.post {
+                when (result) {
+                    is TdApi.Error -> onResult(result.message)
+                    is TdApi.Message -> onResult(null)
+                    else -> onResult("Telegram не подтвердил отправку сообщения")
+                }
+            }
         }
     }
 
