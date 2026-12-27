@@ -24,7 +24,8 @@ data class IrisChat(
     val id: Long,
     val title: String,
     val lastMessage: String = "",
-    val kind: String = "Все"
+    val kind: String = "Все",
+    val lastMessageDate: Int = 0
 )
 
 data class IrisMessage(
@@ -332,8 +333,11 @@ object TdLibManager {
                 val preview = item.lastMessage?.let { messagePreview(it) } ?: ""
                 main.post {
                     _chats.value = _chats.value.map {
-                        if (it.id == item.chatId) it.copy(lastMessage = preview) else it
-                    }
+                        if (it.id == item.chatId) it.copy(
+                            lastMessage = preview,
+                            lastMessageDate = item.lastMessage?.date ?: it.lastMessageDate
+                        ) else it
+                    }.sortedByDescending { it.lastMessageDate }
                 }
             }
         }
@@ -560,8 +564,9 @@ object TdLibManager {
                 is TdApi.ChatTypeSecret -> "Личные"
                 else -> "Все"
             }
-            val next = _chats.value.filterNot { it.id == chat.id } + IrisChat(chat.id, chat.title, preview, kind)
-            _chats.value = next
+            val next = _chats.value.filterNot { it.id == chat.id } +
+                IrisChat(chat.id, chat.title, preview, kind, chat.lastMessage?.date ?: 0)
+            _chats.value = next.sortedByDescending { it.lastMessageDate }
         }
     }
 
