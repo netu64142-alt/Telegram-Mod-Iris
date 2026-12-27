@@ -4,7 +4,7 @@ An Android Telegram client project built with Kotlin and Jetpack Compose.
 
 ## Current status
 
-The app has an initial integration layer for the official TDLib Java client, including phone/code/password authorization, chat synchronization, chat history, and text sending. An optional biometric/device-credential app lock has been added. Native TDLib and APK CI builds have succeeded, but the current app still requires real-device testing; media transfers, push notifications, calls, and a complete feature set are not yet finished.
+The app has an initial integration layer for the official TDLib Java client, including phone/code/password authorization, chat synchronization, chat history, and text sending. An optional biometric/device-credential app lock, a read-receipt preference, and a persistent message-font-size control have been added. Native TDLib and APK CI builds have succeeded, but the current app still requires real-device testing; media transfers, push notifications, calls, multi-account support, and a complete feature set are not yet finished.
 
 ## Security and privacy
 
@@ -42,7 +42,7 @@ GitHub Actions workflows:
 - Complete and validate the official Telegram Database Library (TDLib) integration for the Telegram protocol and encrypted local data storage.
 - Keep Telegram API credentials out of source control. Each user must supply their own API ID and API Hash from https://my.telegram.org/apps; never send login codes or account passwords to the developer.
 - Finish media sending/downloading, push notifications, account settings, and multi-account support.
-- Add free customization and privacy options where Telegram’s API actually permits them.
+- Add free customization and privacy options where Telegram’s API actually permits them. The current build includes adjustable message text size (12–22 sp), saved locally in encrypted preferences.
 - Add clear connection-state and retry handling for direct Wi-Fi/mobile connections.
 - Test on real Android devices before describing a build as ready for daily use.
 
