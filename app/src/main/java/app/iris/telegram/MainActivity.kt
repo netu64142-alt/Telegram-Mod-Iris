@@ -51,6 +51,8 @@ private fun IrisApp() {
     var code by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var emailCode by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var messageText by remember { mutableStateOf("") }
     var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
@@ -108,6 +110,9 @@ private fun IrisApp() {
                     value = emailCode, onValue = { emailCode = it }, button = "Подтвердить",
                     keyboard = KeyboardType.Number, onSubmit = { TdLibManager.submitEmailCode(emailCode) }
                 )
+                auth is IrisAuthState.WaitingRegistration -> RegistrationScreen(
+                    firstName, { firstName = it }, lastName, { lastName = it }
+                ) { TdLibManager.registerUser(firstName, lastName) }
                 auth is IrisAuthState.WaitingPassword -> AuthInputScreen(
                     title = "Облачный пароль",
                     subtitle = "Введите пароль двухэтапной проверки Telegram.",
@@ -173,6 +178,25 @@ private fun AuthInputScreen(
         )
         Spacer(Modifier.height(16.dp))
         Button(onClick = onSubmit, Modifier.fillMaxWidth(), enabled = value.isNotBlank()) { Text(button) }
+    }
+}
+
+@Composable
+private fun RegistrationScreen(
+    firstName: String, onFirstName: (String) -> Unit,
+    lastName: String, onLastName: (String) -> Unit,
+    onSubmit: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("Создание аккаунта", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Введите имя и фамилию для нового аккаунта Telegram.", color = Color.LightGray)
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(firstName, onFirstName, Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(lastName, onLastName, Modifier.fillMaxWidth(), label = { Text("Фамилия (необязательно)") }, singleLine = true)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onSubmit, Modifier.fillMaxWidth(), enabled = firstName.isNotBlank()) { Text("Создать аккаунт") }
     }
 }
 
