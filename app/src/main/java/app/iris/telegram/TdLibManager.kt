@@ -70,6 +70,7 @@ object TdLibManager {
         try {
             client = Client.create({ update -> main.post { handleUpdate(update) } }, null, null)
         } catch (error: Throwable) {
+            currentApiHash = ""
             _authState.value = IrisAuthState.Error(error.message ?: "Не удалось запустить Telegram")
         }
     }
@@ -147,6 +148,7 @@ object TdLibManager {
                     }
                     TdApi.AuthorizationStateClosed.CONSTRUCTOR -> main.post {
                         client = null
+                        currentApiHash = ""
                         stateBeforeError = IrisAuthState.NotConfigured
                         val message = pendingInitError ?: "Соединение с Telegram закрыто"
                         pendingInitError = null
