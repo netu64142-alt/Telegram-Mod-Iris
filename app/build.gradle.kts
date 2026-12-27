@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val telegramApiIdValue = providers.gradleProperty("telegramApiId").orElse("").get()
+val telegramApiHashValue = providers.gradleProperty("telegramApiHash").orElse("").get()
+
 android {
     namespace = "app.iris.telegram"
     compileSdk = 35
