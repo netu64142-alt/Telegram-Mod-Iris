@@ -3,24 +3,30 @@ package app.iris.telegram
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.collect
+import androidx.compose.runtime.collectAsState
 
 private val IrisBg = Color(0xFF101019)
 private val IrisPanel = Color(0xFF1B1B29)
@@ -33,71 +39,75 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class DemoChat(val title: String, val preview: String, val time: String)
-
 @Composable
 private fun IrisApp() {
-    var tab by remember { mutableStateOf(0) }
-    var query by remember { mutableStateOf("") }
-    val chats = remember {
-        listOf(
-            DemoChat("Избранное", "Личные заметки и файлы", "19:42"),
-            DemoChat("Iris — новости", "Обновления приложения", "18:20"),
-            DemoChat("Telegram", "Здесь появятся реальные чаты после подключения TDLib", "вчера")
-        )
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("iris_private", android.content.Context.MODE_PRIVATE) }
+    val savedApiId = remember { prefs.getString("api_id", BuildConfig.TELEGRAM_API_ID).orEmpty() }
+    val savedApiHash = remember { prefs.getString("api_hash", BuildConfig.TELEGRAM_API_HASH).orEmpty() }
+    var apiId by remember { mutableStateOf(savedApiId) }
+    var apiHash by remember { mutableStateOf(savedApiHash) }
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var messageText by remember { mutableStateOf("") }
+    var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
+    val auth by TdLibManager.authState.collectAsState()
+    val chats by TdLibManager.chats.collectAsState()
+    val messages by TdLibManager.messages.collectAsState()
+
+    LaunchedEffect(Unit) {
+        val id = savedApiId.toIntOrNull() ?: 0
+        if (id > 0 && savedApiHash.isNotBlank()) TdLibManager.start(context, id, savedApiHash)
     }
+    BackHandler(enabled = selectedChat != null) {
+        selectedChat = null
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(primary = IrisAccent, background = IrisBg,
         surface = IrisPanel, onBackground = Color.White, onSurface = Color.White)) {
-        Scaffold(containerColor = IrisBg, bottomBar = {
-            NavigationBar(containerColor = IrisPanel) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Default.Chat, contentDescription = null) }, label = { Text("Чаты") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(Icons.Default.Contacts, contentDescription = null) }, label = { Text("Контакты") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) }, label = { Text("Настройки") })
-            }
-        }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
-                Spacer(Modifier.height(22.dp))
-                Text("IRIS", color = IrisAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(when (tab) { 0 -> "Сообщения"; 1 -> "Контакты"; else -> "Настройки" },
-                    color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(18.dp))
-                when (tab) {
-                    0 -> {
-                        OutlinedTextField(value = query, onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth(), placeholder = { Text("Поиск чатов") },
-                            singleLine = true, shape = RoundedCornerShape(16.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Surface(color = IrisPanel, shape = RoundedCornerShape(14.dp)) {
-                            Text("Демонстрационный режим · Telegram ещё не подключён",
-                                modifier = Modifier.padding(14.dp), color = Color(0xFFFFD18A), fontSize = 12.sp)
+        Surface(Modifier.fillMaxSize(), color = IrisBg) {
+            when {
+                selectedChat != null && auth is IrisAuthState.Ready -> {
+                    val chat = selectedChat!!
+                    LaunchedEffect(chat.id) { TdLibManager.openChat(chat.id) }
+                    ChatScreen(chat, messages, messageText, { messageText = it }, {
+                        val outgoing = messageText.trim()
+                        if (outgoing.isNotEmpty()) {
+                            TdLibManager.sendMessage(chat.id, outgoing)
+                            messageText = ""
                         }
-                        LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
-                            items(chats.filter { it.title.contains(query, true) || it.preview.contains(query, true) }) { chat ->
-                                Row(Modifier.fillMaxWidth().clickable { }.padding(vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(48.dp).background(IrisAccent.copy(alpha = .2f),
-                                        RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                                        Text(chat.title.take(1), color = IrisAccent, fontWeight = FontWeight.Bold)
-                                    }
-                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                        Text(chat.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text(chat.preview, color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
-                                    }
-                                    Text(chat.time, color = Color.Gray, fontSize = 11.sp)
-                                }
-                                HorizontalDivider(color = Color.White.copy(alpha = .06f))
-                            }
-                        }
-                    }
-                    1 -> Text("Контакты появятся после подключения Telegram.", color = Color.LightGray)
-                    else -> {
-                        SettingRow("Тема", "Тёмная")
-                        SettingRow("Папки чатов", "Будут доступны после подключения Telegram")
-                        SettingRow("Подключение без VPN", "Зависит от доступности Telegram в сети")
-                        SettingRow("Версия", "0.1.0 · предварительная сборка")
+                    }, { selectedChat = null })
+                }
+                auth is IrisAuthState.Ready -> ChatListScreen(chats) { selected ->
+                    selectedChat = selected
+                }
+                auth is IrisAuthState.WaitingPhone -> AuthInputScreen(
+                    title = "Вход в Telegram",
+                    subtitle = "Введите номер телефона в международном формате.",
+                    value = phone, onValue = { phone = it }, button = "Продолжить",
+                    keyboard = KeyboardType.Phone, onSubmit = { TdLibManager.submitPhone(phone) }
+                )
+                auth is IrisAuthState.WaitingCode -> AuthInputScreen(
+                    title = "Код подтверждения",
+                    subtitle = "Введите код, который Telegram отправил вам.",
+                    value = code, onValue = { code = it }, button = "Подтвердить",
+                    keyboard = KeyboardType.Number, onSubmit = { TdLibManager.submitCode(code) }
+                )
+                auth is IrisAuthState.WaitingPassword -> AuthInputScreen(
+                    title = "Облачный пароль",
+                    subtitle = "Введите пароль двухэтапной проверки Telegram.",
+                    value = password, onValue = { password = it }, button = "Войти",
+                    keyboard = KeyboardType.Password, onSubmit = { TdLibManager.submitPassword(password) },
+                    secret = true
+                )
+                auth is IrisAuthState.Error -> ErrorScreen((auth as IrisAuthState.Error).message)
+                auth is IrisAuthState.Connecting -> LoadingScreen()
+                else -> ApiCredentialsScreen(apiId, { apiId = it }, apiHash, { apiHash = it }) {
+                    val id = apiId.trim().toIntOrNull()
+                    if (id != null && id > 0 && apiHash.isNotBlank()) {
+                        prefs.edit().putString("api_id", id.toString()).putString("api_hash", apiHash.trim()).apply()
+                        TdLibManager.start(context, id, apiHash.trim())
                     }
                 }
             }
@@ -106,10 +116,126 @@ private fun IrisApp() {
 }
 
 @Composable
-private fun SettingRow(title: String, subtitle: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, color = Color.LightGray, fontSize = 12.sp)
+private fun ApiCredentialsScreen(
+    apiId: String, onApiId: (String) -> Unit,
+    apiHash: String, onApiHash: (String) -> Unit,
+    onContinue: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("IRIS", color = IrisAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text("Подключение Telegram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text("Для подключения нужны API-данные Telegram. Получите их на my.telegram.org → API development tools. Они сохраняются только в памяти приложения на этом устройстве.", color = Color.LightGray)
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(apiId, onApiId, Modifier.fillMaxWidth(), label = { Text("API ID") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(apiHash, onApiHash, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onContinue, Modifier.fillMaxWidth(), enabled = apiId.toIntOrNull()?.let { it > 0 } == true && apiHash.isNotBlank()) {
+            Text("Подключить")
+        }
+        TextButton(onClick = { androidx.compose.ui.platform.LocalUriHandler.current.openUri("https://my.telegram.org/apps") }) {
+            Text("Открыть my.telegram.org")
+        }
     }
-    HorizontalDivider(color = Color.White.copy(alpha = .06f))
+}
+
+@Composable
+private fun AuthInputScreen(
+    title: String, subtitle: String, value: String, onValue: (String) -> Unit,
+    button: String, keyboard: KeyboardType, onSubmit: () -> Unit, secret: Boolean = false
+) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("IRIS", color = IrisAccent, fontWeight = FontWeight.Bold)
+        Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(subtitle, color = Color.LightGray)
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(
+            value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onSubmit, Modifier.fillMaxWidth(), enabled = value.isNotBlank()) { Text(button) }
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        CircularProgressIndicator(color = IrisAccent)
+        Spacer(Modifier.height(14.dp))
+        Text("Подключение к Telegram…", color = Color.White)
+    }
+}
+
+@Composable
+private fun ErrorScreen(message: String) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("Не удалось подключиться", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text(message, color = Color.LightGray)
+        Spacer(Modifier.height(12.dp))
+        Text("Проверьте интернет и данные входа. Если Telegram недоступен в вашей сети, приложение не сможет обойти блокировку.", color = Color.Gray, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun ChatListScreen(chats: List<IrisChat>, onSelect: (IrisChat) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Spacer(Modifier.height(22.dp))
+        Text("IRIS", color = IrisAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("Сообщения", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        if (chats.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Загрузка чатов…", color = Color.LightGray)
+            }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(chats, key = { it.id }) { chat ->
+                    Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).background(IrisAccent.copy(alpha = .2f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                            Text(chat.title.take(1), color = IrisAccent, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(chat.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(chat.lastMessage.ifBlank { " " }, color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                    HorizontalDivider(color = Color.White.copy(alpha = .06f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatScreen(
+    chat: IrisChat, messages: List<IrisMessage>, text: String,
+    onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().background(IrisPanel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = Color.White) }
+            Text(chat.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(12.dp), reverseLayout = false, contentPadding = PaddingValues(vertical = 8.dp)) {
+            items(messages, key = { it.id }) { message ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
+                    Surface(color = if (message.outgoing) Color(0xFF46366C) else IrisPanel, shape = RoundedCornerShape(14.dp)) {
+                        Text(message.text, color = Color.White, modifier = Modifier.padding(12.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(IrisPanel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = text, onValueChange = onText, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, maxLines = 4)
+            IconButton(onClick = onSend, enabled = text.isNotBlank()) {
+                Icon(Icons.Default.Send, contentDescription = "Отправить", tint = IrisAccent)
+            }
+        }
+    }
 }
