@@ -70,6 +70,7 @@ private fun IrisApp() {
     var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
     val auth by TdLibManager.authState.collectAsState()
     val chats by TdLibManager.chats.collectAsState()
+    val chatsLoaded by TdLibManager.chatsLoaded.collectAsState()
     val messages by TdLibManager.messages.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -95,7 +96,7 @@ private fun IrisApp() {
                         }
                     }, { selectedChat = null })
                 }
-                auth is IrisAuthState.Ready -> ChatListScreen(chats) { selected ->
+                auth is IrisAuthState.Ready -> ChatListScreen(chats, chatsLoaded) { selected ->
                     selectedChat = selected
                 }
                 auth is IrisAuthState.WaitingPhone -> AuthInputScreen(
@@ -236,7 +237,7 @@ private fun ErrorScreen(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ChatListScreen(chats: List<IrisChat>, onSelect: (IrisChat) -> Unit) {
+private fun ChatListScreen(chats: List<IrisChat>, chatsLoaded: Boolean, onSelect: (IrisChat) -> Unit) {
     var query by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("Все") }
     val folders = listOf("Все", "Личные", "Группы", "Каналы")
@@ -253,12 +254,18 @@ private fun ChatListScreen(chats: List<IrisChat>, onSelect: (IrisChat) -> Unit) 
                 FilterChip(selected = folder == item, onClick = { folder = item }, label = { Text(item) })
             }
         }
-        if (chats.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Загрузка чатов…", color = Color.LightGray)
+        when {
+            chats.isEmpty() && !chatsLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = IrisAccent)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Загрузка чатов…", color = Color.LightGray)
+                }
             }
-        } else {
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+            visibleChats.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (chats.isEmpty()) "Пока нет чатов" else "Ничего не найдено", color = Color.LightGray)
+            }
+            else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(visibleChats, key = { it.id }) { chat ->
                     Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(48.dp).background(IrisAccent.copy(alpha = .2f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
