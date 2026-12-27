@@ -329,4 +329,34 @@ object TdLibManager {
             if (result is TdApi.Error) postError(result.message)
         }
     }
+
+    fun sendMedia(chatId: Long, localPath: String, isPhoto: Boolean, onResult: (String?) -> Unit) {
+        val inputFile = TdApi.InputFileLocal(localPath)
+        val content: TdApi.InputMessageContent = if (isPhoto) {
+            TdApi.InputMessagePhoto().apply {
+                photo = inputFile
+                caption = TdApi.FormattedText("", emptyArray())
+            }
+        } else {
+            TdApi.InputMessageDocument().apply {
+                document = inputFile
+                caption = TdApi.FormattedText("", emptyArray())
+                disableContentTypeDetection = false
+            }
+        }
+        val activeClient = client
+        if (activeClient == null) {
+            main.post { onResult("Нет подключения к Telegram") }
+            return
+        }
+        activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
+            main.post {
+                when (result) {
+                    is TdApi.Error -> onResult(result.message)
+                    is TdApi.Message -> onResult(null)
+                    else -> onResult("Telegram не подтвердил отправку файла")
+                }
+            }
+        }
+    }
 }
