@@ -590,6 +590,14 @@ private fun ChatListScreen(
                             Text(chat.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                             if (showChatPreviews) Text(chat.lastMessage.ifBlank { " " }, color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
                         }
+                        if (chat.unreadCount > 0) {
+                            Box(
+                                Modifier.background(palette.accent, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(if (chat.unreadCount > 99) "99+" else chat.unreadCount.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     HorizontalDivider(color = Color.White.copy(alpha = .06f))
                 }
