@@ -191,6 +191,9 @@ private fun IrisApp(
     var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var hideReadReceipts by remember { mutableStateOf(IrisSecureStore.get(context, "hide_read_receipts") == "true") }
+    var messageFontSize by remember {
+        mutableStateOf(IrisSecureStore.get(context, "message_font_size")?.toFloatOrNull()?.coerceIn(12f, 22f) ?: 16f)
+    }
     val auth by TdLibManager.authState.collectAsState()
     val chats by TdLibManager.chats.collectAsState()
     val chatsLoaded by TdLibManager.chatsLoaded.collectAsState()
@@ -223,6 +226,13 @@ private fun IrisApp(
                             .onSuccess { hideReadReceipts = enabled }
                             .onFailure { Toast.makeText(context, "Не удалось сохранить настройку приватности", Toast.LENGTH_LONG).show() }
                     },
+                    messageFontSize = messageFontSize,
+                    onMessageFontSizeChange = { size ->
+                        val safeSize = size.coerceIn(12f, 22f)
+                        runCatching { IrisSecureStore.put(context, "message_font_size", safeSize.toString()) }
+                            .onSuccess { messageFontSize = safeSize }
+                            .onFailure { Toast.makeText(context, "Не удалось сохранить размер текста", Toast.LENGTH_LONG).show() }
+                    },
                     onBack = { showSettings = false }
                 )
                 selectedChat != null && auth is IrisAuthState.Ready -> {
@@ -230,7 +240,7 @@ private fun IrisApp(
                     LaunchedEffect(chat.id, hideReadReceipts) {
                         TdLibManager.openChat(chat.id, markAsRead = !hideReadReceipts)
                     }
-                    ChatScreen(chat, messages, messagesLoaded, messageText, { messageText = it }, {
+                    ChatScreen(chat, messages, messagesLoaded, messageText, messageFontSize, { messageText = it }, {
                         val outgoing = messageText.trim()
                         if (outgoing.isNotEmpty()) {
                             TdLibManager.sendMessage(chat.id, outgoing)
@@ -442,7 +452,7 @@ private fun ChatListScreen(
 @Composable
 private fun ChatScreen(
     chat: IrisChat, messages: List<IrisMessage>, messagesLoaded: Boolean, text: String,
-    onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
+    messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(IrisPanel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -469,7 +479,7 @@ private fun ChatScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
                             Surface(color = if (message.outgoing) Color(0xFF46366C) else IrisPanel, shape = RoundedCornerShape(14.dp)) {
                                 SelectionContainer {
-                                    Text(message.text, color = Color.White, modifier = Modifier.padding(12.dp))
+                                    Text(message.text, color = Color.White, fontSize = messageFontSize.sp, modifier = Modifier.padding(12.dp))
                                 }
                             }
                         }
@@ -510,6 +520,8 @@ private fun SettingsScreen(
     onAppLockChange: (Boolean) -> Unit,
     hideReadReceipts: Boolean,
     onHideReadReceiptsChange: (Boolean) -> Unit,
+    messageFontSize: Float,
+    onMessageFontSizeChange: (Float) -> Unit,
     onBack: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(22.dp)) {
@@ -547,6 +559,22 @@ private fun SettingsScreen(
                 Text("Iris не будет вызывать TDLib ViewMessages при открытии истории. Telegram может учитывать прочтение и другими способами.", color = Color.LightGray, fontSize = 12.sp)
             }
             Switch(checked = hideReadReceipts, onCheckedChange = onHideReadReceiptsChange)
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Внешний вид", color = IrisAccent, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.fillMaxWidth().background(IrisPanel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Размер текста сообщений", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(messageFontSize.toInt().toString() + " sp", color = IrisAccent, fontWeight = FontWeight.Bold)
+            }
+            Slider(
+                value = messageFontSize,
+                onValueChange = onMessageFontSizeChange,
+                valueRange = 12f..22f,
+                steps = 9
+            )
+            Text("Настройка применяется сразу и сохраняется на устройстве.", color = Color.LightGray, fontSize = 12.sp)
         }
     }
 }
