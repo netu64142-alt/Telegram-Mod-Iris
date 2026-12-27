@@ -16,8 +16,8 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
-        buildConfigField("String", "TELEGRAM_API_ID", "\"${providers.gradleProperty(\"telegramApiId\").orNull ?: \"\"}\"")
-        buildConfigField("String", "TELEGRAM_API_HASH", "\"${providers.gradleProperty(\"telegramApiHash\").orNull ?: \"\"}\"")
+        buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiIdValue\"")
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHashValue\"")
     }
     buildFeatures {
         compose = true
