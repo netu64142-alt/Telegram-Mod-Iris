@@ -1,0 +1,181 @@
+package app.iris.telegram
+
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+data class IrisChat(
+    val id: Long,
+    val title: String,
+    val lastMessage: String = ""
+)
+
+sealed class IrisAuthState {
+    data object NotConfigured : IrisAuthState()
+    data object Connecting : IrisAuthState()
+    data object WaitingPhone : IrisAuthState()
+    data object WaitingCode : IrisAuthState()
+    data object WaitingPassword : IrisAuthState()
+    data object Ready : IrisAuthState()
+    data class Error(val message: String) : IrisAuthState()
+}
+
+/** Thin Android-facing wrapper around the official TDLib Java client. */
+object TdLibManager {
+    private val main = Handler(Looper.getMainLooper())
+    private var client: Client? = null
+    private var appContext: Context? = null
+    private var currentApiId: Int = 0
+    private var currentApiHash: String = ""
+
+    private val _authState = MutableStateFlow<IrisAuthState>(IrisAuthState.NotConfigured)
+    val authState: StateFlow<IrisAuthState> = _authState
+
+    private val _chats = MutableStateFlow<List<IrisChat>>(emptyList())
+    val chats: StateFlow<List<IrisChat>> = _chats
+
+    fun start(context: Context, apiId: Int, apiHash: String) {
+        if (apiId <= 0 || apiHash.isBlank()) {
+            _authState.value = IrisAuthState.NotConfigured
+            return
+        }
+        if (client != null) return
+        appContext = context.applicationContext
+        currentApiId = apiId
+        currentApiHash = apiHash
+        _authState.value = IrisAuthState.Connecting
+        try {
+            client = Client.create({ update -> handleUpdate(update) }, null, null)
+        } catch (error: Throwable) {
+            _authState.value = IrisAuthState.Error(error.message ?: "Не удалось запустить Telegram")
+        }
+    }
+
+    private fun handleUpdate(update: TdApi.Object) {
+        when (update.getConstructor()) {
+            TdApi.UpdateAuthorizationState.CONSTRUCTOR -> {
+                val state = (update as TdApi.UpdateAuthorizationState).authorizationState
+                when (state.getConstructor()) {
+                    TdApi.AuthorizationStateWaitTdlibParameters.CONSTRUCTOR -> {
+                        val context = appContext ?: return
+                        val params = TdApi.SetTdlibParameters()
+                        params.databaseDirectory = context.filesDir.resolve("tdlib").absolutePath
+                        params.filesDirectory = context.filesDir.resolve("tdlib-files").absolutePath
+                        params.useFileDatabase = true
+                        params.useChatInfoDatabase = true
+                        params.useMessageDatabase = true
+                        params.useSecretChats = true
+                        params.apiId = currentApiId
+                        params.apiHash = currentApiHash
+                        params.systemLanguageCode = context.resources.configuration.locales[0].toLanguageTag()
+                        params.deviceModel = Build.MODEL ?: "Android"
+                        params.systemVersion = Build.VERSION.RELEASE ?: "Android"
+                        params.applicationVersion = "0.2.0"
+                        client?.send(params) { result ->
+                            if (result is TdApi.Error) postError(result.message)
+                        }
+                    }
+                    TdApi.AuthorizationStateWaitPhoneNumber.CONSTRUCTOR -> main.post {
+                        _authState.value = IrisAuthState.WaitingPhone
+                    }
+                    TdApi.AuthorizationStateWaitCode.CONSTRUCTOR -> main.post {
+                        _authState.value = IrisAuthState.WaitingCode
+                    }
+                    TdApi.AuthorizationStateWaitPassword.CONSTRUCTOR -> main.post {
+                        _authState.value = IrisAuthState.WaitingPassword
+                    }
+                    TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
+                        main.post { _authState.value = IrisAuthState.Ready }
+                        client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 100)) { result ->
+                            if (result is TdApi.Error && result.code != 404) postError(result.message)
+                        }
+                    }
+                    TdApi.AuthorizationStateLoggingOut.CONSTRUCTOR,
+                    TdApi.AuthorizationStateClosing.CONSTRUCTOR -> main.post {
+                        _authState.value = IrisAuthState.Connecting
+                    }
+                    TdApi.AuthorizationStateClosed.CONSTRUCTOR -> main.post {
+                        client = null
+                        _authState.value = IrisAuthState.Error("Соединение с Telegram закрыто")
+                    }
+                }
+            }
+            TdApi.UpdateNewChat.CONSTRUCTOR -> {
+                val chat = (update as TdApi.UpdateNewChat).chat
+                updateChat(chat)
+            }
+            TdApi.UpdateChatTitle.CONSTRUCTOR -> {
+                val item = update as TdApi.UpdateChatTitle
+                val old = _chats.value.firstOrNull { it.id == item.chatId }
+                if (old != null) main.post {
+                    _chats.value = _chats.value.map {
+                        if (it.id == item.chatId) it.copy(title = item.title) else it
+                    }
+                }
+            }
+            TdApi.UpdateChatLastMessage.CONSTRUCTOR -> {
+                val item = update as TdApi.UpdateChatLastMessage
+                val preview = item.lastMessage?.let { messagePreview(it) } ?: ""
+                main.post {
+                    _chats.value = _chats.value.map {
+                        if (it.id == item.chatId) it.copy(lastMessage = preview) else it
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateChat(chat: TdApi.Chat) {
+        val preview = chat.lastMessage?.let { messagePreview(it) } ?: ""
+        main.post {
+            val next = _chats.value.filterNot { it.id == chat.id } + IrisChat(chat.id, chat.title, preview)
+            _chats.value = next
+        }
+    }
+
+    private fun messagePreview(message: TdApi.Message): String {
+        return when (val content = message.content) {
+            is TdApi.MessageText -> content.text.text
+            is TdApi.MessagePhoto -> "Фото"
+            is TdApi.MessageVideo -> "Видео"
+            is TdApi.MessageDocument -> "Файл"
+            is TdApi.MessageAudio -> "Аудио"
+            is TdApi.MessageVoiceNote -> "Голосовое сообщение"
+            else -> "Сообщение"
+        }
+    }
+
+    private fun postError(message: String) {
+        main.post { _authState.value = IrisAuthState.Error(message) }
+    }
+
+    fun submitPhone(phone: String) {
+        client?.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) { result ->
+            if (result is TdApi.Error) postError(result.message)
+        }
+    }
+
+    fun submitCode(code: String) {
+        client?.send(TdApi.CheckAuthenticationCode(code.trim())) { result ->
+            if (result is TdApi.Error) postError(result.message)
+        }
+    }
+
+    fun submitPassword(password: String) {
+        client?.send(TdApi.CheckAuthenticationPassword(password)) { result ->
+            if (result is TdApi.Error) postError(result.message)
+        }
+    }
+
+    fun sendMessage(chatId: Long, text: String) {
+        val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
+        client?.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
+            if (result is TdApi.Error) postError(result.message)
+        }
+    }
+}
