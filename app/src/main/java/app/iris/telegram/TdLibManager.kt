@@ -28,6 +28,7 @@ sealed class IrisAuthState {
     data object WaitingEmailAddress : IrisAuthState()
     data object WaitingEmailCode : IrisAuthState()
     data object WaitingPassword : IrisAuthState()
+    data object WaitingRegistration : IrisAuthState()
     data object Ready : IrisAuthState()
     data class Error(val message: String) : IrisAuthState()
 }
@@ -110,6 +111,9 @@ object TdLibManager {
                     }
                     TdApi.AuthorizationStateWaitEmailCode.CONSTRUCTOR -> main.post {
                         _authState.value = IrisAuthState.WaitingEmailCode
+                    }
+                    TdApi.AuthorizationStateWaitRegistration.CONSTRUCTOR -> main.post {
+                        _authState.value = IrisAuthState.WaitingRegistration
                     }
                     TdApi.AuthorizationStateWaitPassword.CONSTRUCTOR -> main.post {
                         _authState.value = IrisAuthState.WaitingPassword
@@ -230,6 +234,12 @@ object TdLibManager {
 
     fun submitEmailCode(code: String) {
         client?.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim()))) { result ->
+            if (result is TdApi.Error) postError(result.message)
+        }
+    }
+
+    fun registerUser(firstName: String, lastName: String) {
+        client?.send(TdApi.RegisterUser(firstName.trim(), lastName.trim(), false)) { result ->
             if (result is TdApi.Error) postError(result.message)
         }
     }
