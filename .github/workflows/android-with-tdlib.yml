@@ -41,14 +41,14 @@ jobs:
           run-id: ${{ steps.tdlib-run.outputs.run_id }}
           name: Iris-TDLib-Android-1.8.73
           path: tdlib-artifact
-      - name: Install Android SDK tools
+      - name: Install Android SDK packages
         if: ${{ steps.tdlib-run.outputs.run_id != '' }}
-        uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+        run: |
+          test -n "$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Prepare official TDLib Java bindings and native libraries
         if: ${{ steps.tdlib-run.outputs.run_id != '' }}
         run: |
