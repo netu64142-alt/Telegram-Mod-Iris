@@ -652,6 +652,10 @@ private fun ChatScreen(
                     val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
                     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
                     val directory = File(context.cacheDir, "iris_uploads").apply { mkdirs() }
+                    // Remove only abandoned temporary uploads older than seven days.
+                    // Recent files may still be read by TDLib while an upload is active.
+                    val staleBefore = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+                    directory.listFiles()?.filter { it.isFile && it.lastModified() < staleBefore }?.forEach { it.delete() }
                     val suffix = extension?.let { ".$it" } ?: ""
                     val outputFile = File(directory, "upload_${UUID.randomUUID()}$suffix")
                     copiedFile = outputFile
@@ -770,9 +774,13 @@ private fun ChatScreen(
                                                 Text("Загружено: ${message.mediaFileName ?: "медиафайл"}", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                                 TextButton(onClick = {
                                                     runCatching {
-                                                        val file = File(message.mediaPath!!)
+                                                        val allowedRoot = File(context.filesDir, "tdlib-files").canonicalFile
+                                                        val file = File(message.mediaPath!!).canonicalFile
+                                                        require(file.isFile && file.path.startsWith(allowedRoot.path + File.separator)) {
+                                                            "Файл находится вне защищённой папки загрузок"
+                                                        }
                                                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                                                        val mime = message.mediaMimeType ?: "*/*"
+                                                        val mime = message.mediaMimeType?.takeIf { it.contains("/") && !it.contains("..") } ?: "*/*"
                                                         val viewIntent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
                                                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                         context.startActivity(Intent.createChooser(viewIntent, "Открыть файл"))
