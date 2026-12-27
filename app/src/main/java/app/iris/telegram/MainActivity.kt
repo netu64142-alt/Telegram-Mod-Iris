@@ -200,18 +200,29 @@ private fun ErrorScreen(message: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun ChatListScreen(chats: List<IrisChat>, onSelect: (IrisChat) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var folder by remember { mutableStateOf("Все") }
+    val folders = listOf("Все", "Личные", "Группы", "Каналы")
+    val visibleChats = chats.filter { (folder == "Все" || it.kind == folder) && it.title.contains(query, true) }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(22.dp))
         Text("IRIS", color = IrisAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Text("Сообщения", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Поиск чатов") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            folders.forEach { item ->
+                FilterChip(selected = folder == item, onClick = { folder = item }, label = { Text(item) })
+            }
+        }
         if (chats.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Загрузка чатов…", color = Color.LightGray)
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
-                items(chats, key = { it.id }) { chat ->
+                items(visibleChats, key = { it.id }) { chat ->
                     Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(48.dp).background(IrisAccent.copy(alpha = .2f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                             Text(chat.title.take(1), color = IrisAccent, fontWeight = FontWeight.Bold)
