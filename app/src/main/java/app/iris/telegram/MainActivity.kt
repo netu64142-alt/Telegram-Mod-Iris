@@ -514,7 +514,7 @@ private fun ChatListScreen(
     var query by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("Все") }
     val folders = listOf("Все", "Личные", "Группы", "Каналы")
-    val visibleChats = chats.filter { (folder == "Все" || it.kind == folder) && it.title.contains(query, true) }
+    val visibleChats = chats.filter { (folder == "Все" || it.kind == folder) && (query.isBlank() || it.title.contains(query, true) || it.lastMessage.contains(query, true)) }
     Column(Modifier.fillMaxSize().padding(horizontal = if (telegramUi) 0.dp else 18.dp)) {
         Spacer(Modifier.height(if (telegramUi) 8.dp else 22.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = if (telegramUi) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
