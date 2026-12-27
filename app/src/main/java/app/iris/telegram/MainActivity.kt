@@ -65,11 +65,8 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (appLockEnabled && !appUnlocked) showBiometricPrompt()
-    }
-
+    // Do not launch BiometricPrompt automatically from onResume. A cancelled prompt
+    // must leave the explicit unlock screen visible instead of immediately reopening it.
     override fun onPause() {
         if (appLockEnabled && !biometricPromptActive) appUnlocked = false
         super.onPause()
