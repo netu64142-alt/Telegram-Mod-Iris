@@ -27,7 +27,8 @@ data class IrisMessage(
     val mediaFileName: String? = null,
     val mediaKind: String? = null,
     val mediaMimeType: String? = null,
-    val mediaProgress: Float? = null
+    val mediaProgress: Float? = null,
+    val translatedText: String? = null
 )
 data class IrisContact(val id: Long, val name: String, val username: String, val phone: String)
 data class IrisProfile(val id: Long, val name: String, val username: String, val phone: String, val isPremium: Boolean)
@@ -378,6 +379,31 @@ object TdLibManager {
             mimeType,
             progress
         )
+    }
+
+    fun translateMessage(messageId: Long, targetLanguage: String = "ru", onResult: (String?) -> Unit = {}) {
+        val active = client
+        val message = _messages.value.firstOrNull { it.id == messageId }
+        if (active == null || message == null || message.text.isBlank()) {
+            main.post { onResult("Текст сообщения недоступен для перевода") }
+            return
+        }
+        active.send(
+            TdApi.TranslateText(TdApi.FormattedText(message.text, emptyArray()), targetLanguage, "neutral")
+        ) { result ->
+            main.post {
+                when (result) {
+                    is TdApi.FormattedText -> {
+                        _messages.value = _messages.value.map {
+                            if (it.id == messageId) it.copy(translatedText = result.text) else it
+                        }
+                        onResult(null)
+                    }
+                    is TdApi.Error -> onResult(result.message)
+                    else -> onResult("Telegram не вернул перевод")
+                }
+            }
+        }
     }
 
     fun downloadMessageMedia(messageId: Long, onResult: (String?) -> Unit = {}) {
