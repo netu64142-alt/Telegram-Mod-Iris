@@ -1,10 +1,19 @@
 package app.iris.telegram
 
 import android.content.Context
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import java.security.SecureRandom
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -62,6 +71,9 @@ object TdLibManager {
     @Volatile private var pendingAccountApiHash: String = ""
     @Volatile private var accountSwitchInProgress: Boolean = false
     @Volatile private var clientGeneration: Long = 0L
+    @Volatile private var notificationsEnabled: Boolean = false
+    @Volatile private var appInForeground: Boolean = true
+    private const val MESSAGE_CHANNEL = "iris_messages"
 
     private var stateBeforeError: IrisAuthState = IrisAuthState.NotConfigured
     private val _authState = MutableStateFlow<IrisAuthState>(IrisAuthState.NotConfigured)
@@ -118,6 +130,51 @@ object TdLibManager {
         } catch (error: Throwable) {
             currentApiHash = ""
             _authState.value = IrisAuthState.Error(error.message ?: "Не удалось запустить Telegram")
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        notificationsEnabled = enabled
+    }
+
+    fun setAppInForeground(foreground: Boolean) {
+        appInForeground = foreground
+    }
+
+    private fun notifyIncomingMessage(message: TdApi.Message) {
+        val context = appContext ?: return
+        if (!notificationsEnabled || appInForeground) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(MESSAGE_CHANNEL) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(MESSAGE_CHANNEL, "Новые сообщения", NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
+            val chatTitle = _chats.value.firstOrNull { it.id == message.chatId }?.title ?: "Telegram"
+            val openApp = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, MESSAGE_CHANNEL)
+                .setSmallIcon(android.R.drawable.sym_action_chat)
+                .setContentTitle(chatTitle)
+                .setContentText(messagePreview(message).take(160))
+                .setContentIntent(openApp)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            val notificationId = (message.id xor (message.id ushr 32)).toInt()
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // Permission may be revoked while the app is in the background.
+        } catch (_: Exception) {
+            // Notification failure must never interrupt TDLib message processing.
         }
     }
 
@@ -244,8 +301,11 @@ object TdLibManager {
             }
             TdApi.UpdateNewMessage.CONSTRUCTOR -> {
                 val message = (update as TdApi.UpdateNewMessage).message
-                if (message.chatId == activeChatId) main.post {
-                    _messages.value = (_messages.value + toIrisMessage(message)).distinctBy { it.id }
+                main.post {
+                    if (message.chatId == activeChatId) {
+                        _messages.value = (_messages.value + toIrisMessage(message)).distinctBy { it.id }
+                    }
+                    if (!message.isOutgoing) notifyIncomingMessage(message)
                 }
             }
             TdApi.UpdateFile.CONSTRUCTOR -> {
