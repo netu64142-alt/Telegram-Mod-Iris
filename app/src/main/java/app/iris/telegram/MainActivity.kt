@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -35,6 +36,7 @@ private val IrisAccent = Color(0xFF9B78FF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { IrisApp() }
     }
 }
@@ -43,8 +45,18 @@ class MainActivity : ComponentActivity() {
 private fun IrisApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("iris_private", android.content.Context.MODE_PRIVATE) }
-    val savedApiId = remember { prefs.getString("api_id", BuildConfig.TELEGRAM_API_ID).orEmpty() }
-    val savedApiHash = remember { prefs.getString("api_hash", BuildConfig.TELEGRAM_API_HASH).orEmpty() }
+    val savedApiId = remember {
+        IrisSecureStore.get(context, "api_id") ?: prefs.getString("api_id", BuildConfig.TELEGRAM_API_ID).orEmpty().also {
+            if (it.isNotBlank()) IrisSecureStore.put(context, "api_id", it)
+            prefs.edit().remove("api_id").apply()
+        }
+    }
+    val savedApiHash = remember {
+        IrisSecureStore.get(context, "api_hash") ?: prefs.getString("api_hash", BuildConfig.TELEGRAM_API_HASH).orEmpty().also {
+            if (it.isNotBlank()) IrisSecureStore.put(context, "api_hash", it)
+            prefs.edit().remove("api_hash").apply()
+        }
+    }
     var apiId by remember { mutableStateOf(savedApiId) }
     var apiHash by remember { mutableStateOf(savedApiHash) }
     var phone by remember { mutableStateOf("") }
@@ -125,7 +137,8 @@ private fun IrisApp() {
                 else -> ApiCredentialsScreen(apiId, { apiId = it }, apiHash, { apiHash = it }) {
                     val id = apiId.trim().toIntOrNull()
                     if (id != null && id > 0 && apiHash.isNotBlank()) {
-                        prefs.edit().putString("api_id", id.toString()).putString("api_hash", apiHash.trim()).apply()
+                        IrisSecureStore.put(context, "api_id", id.toString())
+                        IrisSecureStore.put(context, "api_hash", apiHash.trim())
                         TdLibManager.start(context, id, apiHash.trim())
                     }
                 }
@@ -145,7 +158,7 @@ private fun ApiCredentialsScreen(
         Text("IRIS", color = IrisAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text("Подключение Telegram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Text("Для подключения нужны API-данные Telegram. Получите их на my.telegram.org → API development tools. Они сохраняются только в памяти приложения на этом устройстве.", color = Color.LightGray)
+        Text("Для подключения нужны API-данные Telegram. Получите их на my.telegram.org → API development tools. Они сохраняются в зашифрованном виде на этом устройстве.", color = Color.LightGray)
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(apiId, onApiId, Modifier.fillMaxWidth(), label = { Text("API ID") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         Spacer(Modifier.height(10.dp))
