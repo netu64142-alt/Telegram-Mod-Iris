@@ -48,6 +48,8 @@ object TdLibManager {
 
     private val _chats = MutableStateFlow<List<IrisChat>>(emptyList())
     val chats: StateFlow<List<IrisChat>> = _chats
+    private val _chatsLoaded = MutableStateFlow(false)
+    val chatsLoaded: StateFlow<Boolean> = _chatsLoaded
     private val _messages = MutableStateFlow<List<IrisMessage>>(emptyList())
     val messages: StateFlow<List<IrisMessage>> = _messages
     private var activeChatId: Long = 0L
@@ -62,6 +64,7 @@ object TdLibManager {
         currentApiId = apiId
         currentApiHash = apiHash
         _authState.value = IrisAuthState.Connecting
+        _chatsLoaded.value = false
         try {
             client = Client.create({ update -> main.post { handleUpdate(update) } }, null, null)
         } catch (error: Throwable) {
@@ -122,7 +125,10 @@ object TdLibManager {
                     TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
                         main.post { _authState.value = IrisAuthState.Ready }
                         client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 1000)) { result ->
-                            if (result is TdApi.Error && result.code != 404) postError(result.message)
+                            when (result) {
+                                is TdApi.Ok -> main.post { _chatsLoaded.value = true }
+                                is TdApi.Error -> if (result.code != 404) postError(result.message)
+                            }
                         }
                     }
                     TdApi.AuthorizationStateLoggingOut.CONSTRUCTOR,
