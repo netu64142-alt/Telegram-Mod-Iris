@@ -16,8 +16,6 @@ jobs:
     steps:
       - name: Checkout Iris source
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Download TDLib artifact from completed build
         uses: dawidd6/action-download-artifact@v6
         with:
@@ -47,7 +45,10 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build debug APK with TDLib
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug -PtelegramApiId="$TELEGRAM_API_ID" -PtelegramApiHash="$TELEGRAM_API_HASH"
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
