@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardActions
@@ -668,6 +669,15 @@ private fun ChatScreen(
 ) {
     val palette = IrisPaletteLocal.current
     val context = LocalContext.current
+    val messageListState = rememberLazyListState()
+    LaunchedEffect(messages.size, messagesLoaded) {
+        if (messagesLoaded && messages.isNotEmpty()) {
+            val lastVisible = messageListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (lastVisible == -1 || lastVisible >= messages.size - 3) {
+                messageListState.animateScrollToItem(messages.lastIndex)
+            }
+        }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             Thread {
@@ -739,6 +749,7 @@ private fun ChatScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
                 else -> LazyColumn(
+                    state = messageListState,
                     modifier = Modifier.fillMaxSize().padding(12.dp),
                     reverseLayout = false,
                     contentPadding = PaddingValues(vertical = 8.dp)
