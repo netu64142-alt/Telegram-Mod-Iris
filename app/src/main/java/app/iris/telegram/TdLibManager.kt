@@ -251,7 +251,7 @@ object TdLibManager {
                             if (generation == clientGeneration) {
                                 when (result) {
                                     is TdApi.Ok -> main.post { if (generation == clientGeneration) _chatsLoaded.value = true }
-                                    is TdApi.Error -> if (result.code != 404) postError(result.message)
+                                    is TdApi.Error -> if (result.code != 404) postError(result.message, generation)
                                 }
                             }
                         }
@@ -745,8 +745,9 @@ object TdLibManager {
         }
     }
 
-    private fun postError(message: String) {
+    private fun postError(message: String, expectedGeneration: Long? = null) {
         main.post {
+            if (expectedGeneration != null && expectedGeneration != clientGeneration) return@post
             stateBeforeError = _authState.value
             _authState.value = IrisAuthState.Error(message)
         }
@@ -757,38 +758,44 @@ object TdLibManager {
     }
 
     fun submitPhone(phone: String) {
+        val generation = clientGeneration
         client?.send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) { result ->
-            if (result is TdApi.Error) postError(result.message)
+            if (generation == clientGeneration && result is TdApi.Error) postError(result.message, generation)
         }
     }
 
     fun submitCode(code: String) {
+        val generation = clientGeneration
         client?.send(TdApi.CheckAuthenticationCode(code.trim())) { result ->
-            if (result is TdApi.Error) postError(result.message)
+            if (generation == clientGeneration && result is TdApi.Error) postError(result.message, generation)
         }
     }
 
     fun submitEmailAddress(email: String) {
+        val generation = clientGeneration
         client?.send(TdApi.SetAuthenticationEmailAddress(email.trim())) { result ->
-            if (result is TdApi.Error) postError(result.message)
+            if (generation == clientGeneration && result is TdApi.Error) postError(result.message, generation)
         }
     }
 
     fun submitEmailCode(code: String) {
+        val generation = clientGeneration
         client?.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim()))) { result ->
-            if (result is TdApi.Error) postError(result.message)
+            if (generation == clientGeneration && result is TdApi.Error) postError(result.message, generation)
         }
     }
 
     fun registerUser(firstName: String, lastName: String) {
+        val generation = clientGeneration
         client?.send(TdApi.RegisterUser(firstName.trim(), lastName.trim(), false)) { result ->
-            if (result is TdApi.Error) postError(result.message)
+            if (generation == clientGeneration && result is TdApi.Error) postError(result.message, generation)
         }
     }
 
     fun submitPassword(password: String) {
+        val generation = clientGeneration
         client?.send(TdApi.CheckAuthenticationPassword(password)) { result ->
-            if (result is TdApi.Error) postError(result.message)
+            if (generation == clientGeneration && result is TdApi.Error) postError(result.message, generation)
         }
     }
 
