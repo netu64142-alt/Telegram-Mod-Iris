@@ -312,6 +312,11 @@ private fun IrisApp(
                                         .onFailure { Toast.makeText(context, "Не удалось сохранить размер текста", Toast.LENGTH_LONG).show() } },
                                 { enabled -> runCatching { IrisSecureStore.put(context, "compact_chats", enabled.toString()) }.onSuccess { compactChats = enabled }.onFailure { Toast.makeText(context, "Не удалось сохранить настройку", Toast.LENGTH_LONG).show() } },
                                 { enabled -> runCatching { IrisSecureStore.put(context, "show_chat_previews", enabled.toString()) }.onSuccess { showChatPreviews = enabled }.onFailure { Toast.makeText(context, "Не удалось сохранить настройку", Toast.LENGTH_LONG).show() } },
+                                {
+                                    TdLibManager.optimizeMediaCache { error ->
+                                        Toast.makeText(context, error?.let { "Не удалось очистить кэш: $it" } ?: "Кэш Telegram оптимизирован", Toast.LENGTH_LONG).show()
+                                    }
+                                },
                                 { selectedTab = "Чаты" }
                             )
                             else -> ProfileTabScreen(profile, { selectedTab = "Настройки" }, { selectedTab = "Чаты" }, { TdLibManager.refreshAccountData() })
@@ -869,6 +874,7 @@ private fun SettingsScreen(
     onMessageFontSizeChange: (Float) -> Unit,
     onCompactChatsChange: (Boolean) -> Unit,
     onShowChatPreviewsChange: (Boolean) -> Unit,
+    onClearMediaCache: () -> Unit,
     onBack: () -> Unit
 ) {
     val palette = IrisPaletteLocal.current
@@ -914,6 +920,16 @@ private fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Компактный список", color = Color.White); Text("Уменьшить расстояние между чатами", color = Color.LightGray, fontSize = 12.sp) }; Switch(checked = compactChats, onCheckedChange = onCompactChatsChange) }
             HorizontalDivider(color = Color.White.copy(alpha = .08f))
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Предпросмотр сообщений", color = Color.White); Text("Скрывать текст последнего сообщения в списке", color = Color.LightGray, fontSize = 12.sp) }; Switch(checked = showChatPreviews, onCheckedChange = onShowChatPreviewsChange) }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Хранилище", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+            Text("Очистка кэша медиа", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text("Telegram удалит устаревшие локальные копии медиа по своим правилам. Переписки и сообщения не удаляются.", color = Color.LightGray, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onClearMediaCache, modifier = Modifier.fillMaxWidth()) { Text("Оптимизировать кэш") }
         }
         Spacer(Modifier.height(24.dp))
         Text("Внешний вид", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
