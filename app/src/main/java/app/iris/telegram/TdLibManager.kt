@@ -35,6 +35,7 @@ object TdLibManager {
     private var currentApiId: Int = 0
     private var currentApiHash: String = ""
 
+    private var stateBeforeError: IrisAuthState = IrisAuthState.NotConfigured
     private val _authState = MutableStateFlow<IrisAuthState>(IrisAuthState.NotConfigured)
     val authState: StateFlow<IrisAuthState> = _authState
 
@@ -162,7 +163,14 @@ object TdLibManager {
     }
 
     private fun postError(message: String) {
-        main.post { _authState.value = IrisAuthState.Error(message) }
+        main.post {
+            stateBeforeError = _authState.value
+            _authState.value = IrisAuthState.Error(message)
+        }
+    }
+
+    fun dismissError() {
+        _authState.value = stateBeforeError
     }
 
     fun submitPhone(phone: String) {
