@@ -563,8 +563,12 @@ object TdLibManager {
 
         val databaseDir = if (accountKey == "default") context.filesDir.resolve("tdlib")
             else context.filesDir.resolve("tdlib_accounts").resolve(accountKey)
-        if (databaseDir.exists() && databaseDir.listFiles()?.isNotEmpty() == true) {
-            throw IllegalStateException("ключ зашифрованной базы аккаунта отсутствует; новый ключ не будет создан поверх старых данных")
+        if (databaseDir.exists()) {
+            val existingFiles = databaseDir.listFiles()
+                ?: throw IllegalStateException("не удалось проверить содержимое локальной базы аккаунта")
+            if (existingFiles.isNotEmpty()) {
+                throw IllegalStateException("ключ зашифрованной базы аккаунта отсутствует; новый ключ не будет создан поверх старых данных")
+            }
         }
 
         val key = ByteArray(32)
