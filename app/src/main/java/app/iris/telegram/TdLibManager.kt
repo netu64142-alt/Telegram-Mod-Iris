@@ -184,8 +184,14 @@ object TdLibManager {
     }
 
     private fun databaseEncryptionKey(context: Context): ByteArray {
+        fun decodeAndValidate(encoded: String): ByteArray {
+            val decoded = Base64.decode(encoded, Base64.NO_WRAP)
+            require(decoded.size == 32) { "неверная длина ключа базы TDLib" }
+            return decoded
+        }
+
         val secure = IrisSecureStore.get(context, "tdlib_db_key")
-        if (secure != null) return Base64.decode(secure, Base64.NO_WRAP)
+        if (secure != null) return decodeAndValidate(secure)
         if (IrisSecureStore.contains(context, "tdlib_db_key")) {
             throw IllegalStateException("ключ базы повреждён или недоступен в Android Keystore")
         }
@@ -194,9 +200,12 @@ object TdLibManager {
         val legacyPrefs = context.getSharedPreferences("iris_private", Context.MODE_PRIVATE)
         val legacy = legacyPrefs.getString("tdlib_db_key", null)
         if (legacy != null) {
+            val key = decodeAndValidate(legacy)
             IrisSecureStore.put(context, "tdlib_db_key", legacy)
-            legacyPrefs.edit().remove("tdlib_db_key").apply()
-            return Base64.decode(legacy, Base64.NO_WRAP)
+            check(legacyPrefs.edit().remove("tdlib_db_key").commit()) {
+                "не удалось удалить старый незашифрованный ключ базы"
+            }
+            return key
         }
 
         val key = ByteArray(32)
