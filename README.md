@@ -4,7 +4,7 @@ An Android Telegram client project built with Kotlin and Jetpack Compose.
 
 ## Current status
 
-The app now has an initial integration layer for the official TDLib Java client, including phone/code/password authorization, chat synchronization, chat history, and text sending. The native TDLib Android libraries are built separately by the pinned workflow and then packaged into an APK. This integration is still under build and device testing; media transfers, push notifications, calls, and a complete feature set are not yet finished.
+The app now has an initial integration layer for the official TDLib Java client, including phone/code/password authorization, chat synchronization, chat history, and text sending. The native TDLib Android libraries are being built separately by the pinned workflow and will then be packaged into an APK. This integration is still under build and device testing; media transfers, push notifications, calls, and a complete feature set are not yet finished.
 
 ## Network requirement: no VPN
 
