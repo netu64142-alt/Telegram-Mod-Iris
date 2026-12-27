@@ -35,6 +35,8 @@ jobs:
           cp -R tdlib-unpacked/tdlib/java/org app/src/main/java/
           cp -R tdlib-unpacked/tdlib/libs/* app/src/main/jniLibs/
           find app/src/main/jniLibs -type f -name '*.so' -print
+          mkdir -p app/src/main/assets/licenses
+          cp licenses/*.txt app/src/main/assets/licenses/
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
