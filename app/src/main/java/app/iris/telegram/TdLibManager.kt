@@ -73,6 +73,7 @@ object TdLibManager {
     @Volatile private var pendingAccountApiId: Int = 0
     @Volatile private var pendingAccountApiHash: String = ""
     @Volatile private var accountSwitchInProgress: Boolean = false
+    private val accountsBeingRemoved = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     @Volatile private var clientGeneration: Long = 0L
     @Volatile private var notificationsEnabled: Boolean = false
     @Volatile private var appInForeground: Boolean = true
@@ -410,6 +411,10 @@ object TdLibManager {
             return
         }
         if (accountKey == activeAccountKey && client != null) return
+        if (accountKey in accountsBeingRemoved) {
+            main.post { postError("Этот аккаунт уже удаляется с устройства") }
+            return
+        }
         if (accountSwitchInProgress) return
         runCatching { ensureAccountListed(context, accountKey) }.onFailure {
             main.post { postError("Не удалось сохранить список аккаунтов: " + (it.message ?: "ошибка")) }
@@ -443,6 +448,10 @@ object TdLibManager {
             main.post { onResult("Нельзя удалить активный или системный аккаунт") }
             return
         }
+        if (!accountsBeingRemoved.add(accountKey)) {
+            main.post { onResult("Удаление этого аккаунта уже выполняется") }
+            return
+        }
         Thread {
             try {
                 val databaseRoot = context.filesDir.resolve("tdlib_accounts").canonicalFile
@@ -466,6 +475,8 @@ object TdLibManager {
                 main.post { onResult(null) }
             } catch (error: Exception) {
                 main.post { onResult(error.message ?: "Не удалось удалить аккаунт с устройства") }
+            } finally {
+                accountsBeingRemoved.remove(accountKey)
             }
         }.start()
     }
