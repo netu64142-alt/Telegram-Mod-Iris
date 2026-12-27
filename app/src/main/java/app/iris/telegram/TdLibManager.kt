@@ -512,7 +512,7 @@ object TdLibManager {
         active.send(TdApi.CreatePrivateChat(userId, true)) { result ->
             if (generation == clientGeneration) {
                 if (result is TdApi.Chat) {
-                    updateChat(result)
+                    updateChat(result, generation)
                     main.post {
                         if (generation == clientGeneration) onReady(IrisChat(result.id, result.title, result.lastMessage?.let { messagePreview(it) } ?: "", "Личные"))
                     }
@@ -563,9 +563,10 @@ object TdLibManager {
         return key
     }
 
-    private fun updateChat(chat: TdApi.Chat) {
+    private fun updateChat(chat: TdApi.Chat, expectedGeneration: Long? = null) {
         val preview = chat.lastMessage?.let { messagePreview(it) } ?: ""
         main.post {
+            if (expectedGeneration != null && expectedGeneration != clientGeneration) return@post
             val kind = when (val type = chat.type) {
                 is TdApi.ChatTypePrivate -> "Личные"
                 is TdApi.ChatTypeBasicGroup -> "Группы"
@@ -839,6 +840,7 @@ object TdLibManager {
 
     fun scheduleMessage(chatId: Long, text: String, sendAtEpochSeconds: Long, onResult: (String?) -> Unit) {
         val activeClient = client
+        val generation = clientGeneration
         if (activeClient == null) {
             main.post { onResult("Нет подключения к Telegram") }
             return
@@ -857,7 +859,8 @@ object TdLibManager {
         }
         val content = TdApi.InputMessageText(TdApi.FormattedText(text.trim(), emptyArray()), null, true)
         activeClient.send(TdApi.SendMessage(chatId, null, null, options, null, content)) { result ->
-            main.post {
+            if (generation == clientGeneration) main.post {
+                if (generation != clientGeneration) return@post
                 when (result) {
                     is TdApi.Error -> onResult(result.message)
                     is TdApi.Message -> onResult(null)
