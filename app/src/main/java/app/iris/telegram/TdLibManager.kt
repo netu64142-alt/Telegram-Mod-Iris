@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import java.security.SecureRandom
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,8 +72,13 @@ object TdLibManager {
                     TdApi.AuthorizationStateWaitTdlibParameters.CONSTRUCTOR -> {
                         val context = appContext ?: return
                         val params = TdApi.SetTdlibParameters()
-                        params.databaseDirectory = context.filesDir.resolve("tdlib").absolutePath
-                        params.filesDirectory = context.filesDir.resolve("tdlib-files").absolutePath
+                        val databaseDir = context.filesDir.resolve("tdlib")
+                        val filesDir = context.filesDir.resolve("tdlib-files")
+                        databaseDir.mkdirs()
+                        filesDir.mkdirs()
+                        params.databaseDirectory = databaseDir.absolutePath
+                        params.filesDirectory = filesDir.absolutePath
+                        params.databaseEncryptionKey = databaseEncryptionKey(context)
                         params.useFileDatabase = true
                         params.useChatInfoDatabase = true
                         params.useMessageDatabase = true
@@ -140,6 +147,16 @@ object TdLibManager {
                 }
             }
         }
+    }
+
+    private fun databaseEncryptionKey(context: Context): ByteArray {
+        val prefs = context.getSharedPreferences("iris_private", Context.MODE_PRIVATE)
+        val stored = prefs.getString("tdlib_db_key", null)
+        if (stored != null) return Base64.decode(stored, Base64.NO_WRAP)
+        val key = ByteArray(32)
+        SecureRandom().nextBytes(key)
+        prefs.edit().putString("tdlib_db_key", Base64.encodeToString(key, Base64.NO_WRAP)).apply()
+        return key
     }
 
     private fun updateChat(chat: TdApi.Chat) {
