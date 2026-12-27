@@ -18,15 +18,18 @@ Telegram requires an application API ID and API Hash. The app asks for these on 
 
 ## Build
 
-GitHub Actions workflow: `.github/workflows/android.yml`
+GitHub Actions workflows:
 
-It builds a debug APK and uploads it as the `Iris-debug-apk` artifact when the workflow runs successfully.
+- `.github/workflows/tdlib-android.yml` builds pinned official TDLib for Android using NDK r28b and OpenSSL 3.5.10 LTS.
+- `.github/workflows/android-with-tdlib.yml` packages the resulting native libraries and Java bindings into the Iris APK.
+- `.github/workflows/android.yml` is the earlier UI-prototype build and is not the release build.
 
 ## Planned implementation
 
 - Complete and validate the official Telegram Database Library (TDLib) integration for the Telegram protocol and encrypted local data storage.
 - Keep Telegram API credentials out of source control. Each user must supply their own API ID and API Hash from https://my.telegram.org/apps; never send login codes or account passwords to the developer.
-- Implement authorization, chats, messages, media, notifications, and account settings.
+- Finish media sending/downloading, push notifications, account settings, and multi-account support.
+- Add free customization and privacy options where Telegram’s API actually permits them.
 - Add clear connection-state and retry handling for direct Wi-Fi/mobile connections.
 - Test on real Android devices before describing a build as ready for daily use.
 
