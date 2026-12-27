@@ -46,13 +46,15 @@ jobs:
           test -n "$NATIVE_LIBS"
           while IFS= read -r so; do
             echo "Checking 16 KB ELF page alignment: $so"
+            ALIGNMENTS="$(readelf -lW "$so" | awk '$1 == "LOAD" { print $NF }')"
+            test -n "$ALIGNMENTS"
             while IFS= read -r alignment; do
               value=$((16#${alignment#0x}))
               if [ "$value" -lt 16384 ]; then
                 echo "ELF LOAD segment is not 16 KB aligned: $so ($alignment)"
                 exit 1
               fi
-            done < <(readelf -lW "$so" | awk '$1 == "LOAD" { print $NF }')
+            done <<< "$ALIGNMENTS"
           done <<< "$NATIVE_LIBS"
       - name: Upload pinned TDLib Android package
         uses: actions/upload-artifact@v4
