@@ -181,6 +181,7 @@ private fun IrisApp(
     var messageText by remember { mutableStateOf("") }
     var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var hideReadReceipts by remember { mutableStateOf(IrisSecureStore.get(context, "hide_read_receipts") == "true") }
     val auth by TdLibManager.authState.collectAsState()
     val chats by TdLibManager.chats.collectAsState()
     val chatsLoaded by TdLibManager.chatsLoaded.collectAsState()
@@ -207,11 +208,19 @@ private fun IrisApp(
                 showSettings -> SettingsScreen(
                     appLockEnabled = appLockEnabled,
                     onAppLockChange = onAppLockChange,
+                    hideReadReceipts = hideReadReceipts,
+                    onHideReadReceiptsChange = { enabled ->
+                        runCatching { IrisSecureStore.put(context, "hide_read_receipts", enabled.toString()) }
+                            .onSuccess { hideReadReceipts = enabled }
+                            .onFailure { Toast.makeText(context, "Не удалось сохранить настройку приватности", Toast.LENGTH_LONG).show() }
+                    },
                     onBack = { showSettings = false }
                 )
                 selectedChat != null && auth is IrisAuthState.Ready -> {
                     val chat = selectedChat!!
-                    LaunchedEffect(chat.id) { TdLibManager.openChat(chat.id) }
+                    LaunchedEffect(chat.id, hideReadReceipts) {
+                        TdLibManager.openChat(chat.id, markAsRead = !hideReadReceipts)
+                    }
                     ChatScreen(chat, messages, messagesLoaded, messageText, { messageText = it }, {
                         val outgoing = messageText.trim()
                         if (outgoing.isNotEmpty()) {
@@ -488,6 +497,8 @@ private fun LockScreen(onUnlock: () -> Unit) {
 private fun SettingsScreen(
     appLockEnabled: Boolean,
     onAppLockChange: (Boolean) -> Unit,
+    hideReadReceipts: Boolean,
+    onHideReadReceiptsChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(22.dp)) {
@@ -515,5 +526,16 @@ private fun SettingsScreen(
             color = Color.Gray,
             fontSize = 12.sp
         )
+        Spacer(Modifier.height(24.dp))
+        Text("Приватность", color = IrisAccent, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().background(IrisPanel, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Не отправлять отметку о прочтении", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text("Iris не будет вызывать TDLib ViewMessages при открытии истории. Telegram может учитывать прочтение и другими способами.", color = Color.LightGray, fontSize = 12.sp)
+            }
+            Switch(checked = hideReadReceipts, onCheckedChange = onHideReadReceiptsChange)
+        }
     }
 }
