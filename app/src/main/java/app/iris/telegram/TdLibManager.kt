@@ -299,12 +299,26 @@ object TdLibManager {
         client?.send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
             if (result is TdApi.Messages) {
                 val loaded = result.messages.map { IrisMessage(it.id, messagePreview(it), it.isOutgoing) }.reversed()
-                val messageIds = result.messages.map { it.id }.toLongArray()
-                if (messageIds.isNotEmpty()) client?.send(TdApi.ViewMessages(chatId, messageIds, null, true), null)
-                main.post { if (activeChatId == chatId) { _messages.value = loaded.distinctBy { it.id }; _messagesLoaded.value = true } }
+                val unreadIds = result.messages.filterNot { it.isOutgoing }.map { it.id }.toLongArray()
+                main.post {
+                    // Ignore stale history responses after the user has switched to another chat.
+                    if (activeChatId == chatId) {
+                        _messages.value = loaded.distinctBy { it.id }
+                        _messagesLoaded.value = true
+                        // Only mark incoming messages read while this chat is still visible.
+                        if (unreadIds.isNotEmpty()) {
+                            client?.send(TdApi.ViewMessages(chatId, unreadIds, null, true), null)
+                        }
+                    }
+                }
             } else if (result is TdApi.Error) {
-                main.post { if (activeChatId == chatId) _messagesLoaded.value = true }
-                postError(result.message)
+                main.post {
+                    if (activeChatId == chatId) {
+                        _messagesLoaded.value = true
+                        stateBeforeError = _authState.value
+                        _authState.value = IrisAuthState.Error(result.message)
+                    }
+                }
             }
         }
     }
