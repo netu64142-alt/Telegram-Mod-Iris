@@ -426,23 +426,24 @@ private fun ChatListScreen(
     onOpenSettings: () -> Unit
 ) {
     val palette = IrisPaletteLocal.current
+    val telegramUi = palette.accent == Color(0xFF3390EC)
     var query by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("Все") }
     val folders = listOf("Все", "Личные", "Группы", "Каналы")
     val visibleChats = chats.filter { (folder == "Все" || it.kind == folder) && it.title.contains(query, true) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Spacer(Modifier.height(22.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(horizontal = if (telegramUi) 0.dp else 18.dp)) {
+        Spacer(Modifier.height(if (telegramUi) 8.dp else 22.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = if (telegramUi) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("IRIS", color = IrisPaletteLocal.current.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Сообщения", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(if (telegramUi) "Telegram" else "IRIS", color = palette.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (telegramUi) "Чаты" else "Сообщения", color = Color.White, fontSize = if (telegramUi) 23.sp else 30.sp, fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = onOpenSettings) { Text("Настройки") }
         }
         Spacer(Modifier.height(14.dp))
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Поиск чатов") }, singleLine = true)
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = if (telegramUi) 12.dp else 0.dp), placeholder = { Text("Поиск") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(horizontal = if (telegramUi) 12.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             folders.forEach { item ->
                 FilterChip(selected = folder == item, onClick = { folder = item }, label = { Text(item) })
             }
@@ -460,8 +461,8 @@ private fun ChatListScreen(
             }
             else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(visibleChats, key = { it.id }) { chat ->
-                    Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).background(IrisPaletteLocal.current.accent.copy(alpha = .2f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                    Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(horizontal = if (telegramUi) 16.dp else 0.dp, vertical = if (telegramUi) 8.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(if (telegramUi) 52.dp else 48.dp).background(palette.accent.copy(alpha = .2f), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                             Text(chat.title.take(1), color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
