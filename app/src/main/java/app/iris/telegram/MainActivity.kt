@@ -101,7 +101,7 @@ private fun IrisApp() {
                     keyboard = KeyboardType.Password, onSubmit = { TdLibManager.submitPassword(password) },
                     secret = true
                 )
-                auth is IrisAuthState.Error -> ErrorScreen((auth as IrisAuthState.Error).message)
+                auth is IrisAuthState.Error -> ErrorScreen((auth as IrisAuthState.Error).message) { TdLibManager.dismissError() }
                 auth is IrisAuthState.Connecting -> LoadingScreen()
                 else -> ApiCredentialsScreen(apiId, { apiId = it }, apiHash, { apiHash = it }) {
                     val id = apiId.trim().toIntOrNull()
@@ -172,13 +172,15 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun ErrorScreen(message: String) {
+private fun ErrorScreen(message: String, onDismiss: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Не удалось подключиться", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text(message, color = Color.LightGray)
         Spacer(Modifier.height(12.dp))
         Text("Проверьте интернет и данные входа. Если Telegram недоступен в вашей сети, приложение не сможет обойти блокировку.", color = Color.Gray, fontSize = 13.sp)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onDismiss, Modifier.fillMaxWidth()) { Text("Вернуться") }
     }
 }
 
