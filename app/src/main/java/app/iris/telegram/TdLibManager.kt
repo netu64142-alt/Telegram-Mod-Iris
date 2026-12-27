@@ -491,12 +491,21 @@ object TdLibManager {
     }
 
     fun openContact(userId: Long, onReady: (IrisChat?) -> Unit) {
-        client?.send(TdApi.CreatePrivateChat(userId, true)) { result ->
-            if (result is TdApi.Chat) {
-                updateChat(result)
-                main.post { onReady(IrisChat(result.id, result.title, result.lastMessage?.let { messagePreview(it) } ?: "", "Личные")) }
-            } else {
-                main.post { onReady(null) }
+        val active = client ?: run {
+            main.post { onReady(null) }
+            return
+        }
+        val generation = clientGeneration
+        active.send(TdApi.CreatePrivateChat(userId, true)) { result ->
+            if (generation == clientGeneration) {
+                if (result is TdApi.Chat) {
+                    updateChat(result)
+                    main.post {
+                        if (generation == clientGeneration) onReady(IrisChat(result.id, result.title, result.lastMessage?.let { messagePreview(it) } ?: "", "Личные"))
+                    }
+                } else {
+                    main.post { if (generation == clientGeneration) onReady(null) }
+                }
             }
         }
     }
