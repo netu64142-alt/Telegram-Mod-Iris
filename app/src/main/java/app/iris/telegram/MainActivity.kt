@@ -545,7 +545,7 @@ private fun ChatListScreen(
                 items(visibleChats, key = { it.id }) { chat ->
                     Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(horizontal = if (telegramUi) 16.dp else 0.dp, vertical = if (compactChats) 5.dp else if (telegramUi) 8.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(if (telegramUi) 52.dp else 48.dp).background(palette.accent.copy(alpha = .2f), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                            Text(chat.title.take(1), color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.Bold)
+                            Text(chat.title.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase().ifBlank { "?" }, color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(chat.title, color = Color.White, fontWeight = FontWeight.SemiBold)
