@@ -615,20 +615,29 @@ private fun ChatScreen(
                     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
                     val directory = File(context.cacheDir, "iris_uploads").apply { mkdirs() }
                     val suffix = extension?.let { ".$it" } ?: ""
-                    copiedFile = File(directory, "upload_${UUID.randomUUID()}$suffix")
+                    val outputFile = File(directory, "upload_${UUID.randomUUID()}$suffix")
+                    copiedFile = outputFile
                     val input = context.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("Не удалось прочитать выбранный файл")
                     input.use { source ->
-                        FileOutputStream(copiedFile!!).use { target ->
+                        FileOutputStream(outputFile).use { target ->
                             val buffer = ByteArray(64 * 1024)
-                                            while (true) {
+                            val reserveBytes = 8L * 1024L * 1024L
+                            while (true) {
                                 val count = source.read(buffer)
                                 if (count < 0) break
+                                if (count == 0) continue
+                                // No artificial upload-size cap: stop only if the device is
+                                // running out of cache storage, preserving room for Android.
+                                if (directory.usableSpace < count.toLong() + reserveBytes) {
+                                    throw IllegalStateException("Недостаточно свободного места для подготовки файла")
+                                }
                                 target.write(buffer, 0, count)
                             }
+                            target.fd.sync()
                         }
                     }
-                    val readyFile = copiedFile!!
+                    val readyFile = outputFile
                     Handler(Looper.getMainLooper()).post {
                         TdLibManager.sendMedia(chat.id, readyFile.absolutePath, mimeType.startsWith("image/")) { error ->
                             if (error != null) {
