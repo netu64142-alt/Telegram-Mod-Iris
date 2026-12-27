@@ -60,6 +60,7 @@ object TdLibManager {
     @Volatile private var pendingAccountKey: String? = null
     @Volatile private var pendingAccountApiId: Int = 0
     @Volatile private var pendingAccountApiHash: String = ""
+    @Volatile private var accountSwitchInProgress: Boolean = false
     @Volatile private var clientGeneration: Long = 0L
 
     private var stateBeforeError: IrisAuthState = IrisAuthState.NotConfigured
@@ -213,6 +214,7 @@ object TdLibManager {
                             pendingAccountKey = null
                             pendingAccountApiHash = ""
                             pendingAccountApiId = 0
+                            accountSwitchInProgress = false
                             if (context != null && nextId > 0 && nextHash.isNotBlank()) {
                                 start(context, nextId, nextHash, nextKey)
                             } else {
@@ -321,6 +323,7 @@ object TdLibManager {
             return
         }
         if (accountKey == activeAccountKey && client != null) return
+        if (accountSwitchInProgress) return
         runCatching { ensureAccountListed(context, accountKey) }.onFailure {
             main.post { postError("Не удалось сохранить список аккаунтов: " + (it.message ?: "ошибка")) }
             return
@@ -330,6 +333,7 @@ object TdLibManager {
             start(context, apiId, apiHash, accountKey)
             return
         }
+        accountSwitchInProgress = true
         pendingAccountKey = accountKey
         pendingAccountApiId = apiId
         pendingAccountApiHash = apiHash
@@ -339,6 +343,7 @@ object TdLibManager {
                 pendingAccountKey = null
                 pendingAccountApiId = 0
                 pendingAccountApiHash = ""
+                accountSwitchInProgress = false
                 _authState.value = IrisAuthState.Error("Не удалось закрыть текущий аккаунт: " + result.message)
             }
         }
