@@ -33,6 +33,7 @@ data class IrisMessage(
 )
 data class IrisContact(val id: Long, val name: String, val username: String, val phone: String)
 data class IrisProfile(val id: Long, val name: String, val username: String, val phone: String, val isPremium: Boolean)
+data class IrisAccount(val key: String, val name: String, val phone: String, val active: Boolean)
 
 sealed class IrisAuthState {
     data object NotConfigured : IrisAuthState()
@@ -55,6 +56,11 @@ object TdLibManager {
     @Volatile private var currentApiId: Int = 0
     @Volatile private var currentApiHash: String = ""
     @Volatile private var pendingInitError: String? = null
+    @Volatile private var activeAccountKey: String = "default"
+    @Volatile private var pendingAccountKey: String? = null
+    @Volatile private var pendingAccountApiId: Int = 0
+    @Volatile private var pendingAccountApiHash: String = ""
+    @Volatile private var clientGeneration: Long = 0L
 
     private var stateBeforeError: IrisAuthState = IrisAuthState.NotConfigured
     private val _authState = MutableStateFlow<IrisAuthState>(IrisAuthState.NotConfigured)
@@ -74,21 +80,29 @@ object TdLibManager {
     val contactsLoaded: StateFlow<Boolean> = _contactsLoaded
     private val _profile = MutableStateFlow<IrisProfile?>(null)
     val profile: StateFlow<IrisProfile?> = _profile
+    private val _accounts = MutableStateFlow<List<IrisAccount>>(emptyList())
+    val accounts: StateFlow<List<IrisAccount>> = _accounts
     @Volatile private var activeChatId: Long = 0L
 
-    fun start(context: Context, apiId: Int, apiHash: String) {
+    fun start(context: Context, apiId: Int, apiHash: String, accountKey: String = activeAccountKey) {
         if (apiId <= 0 || apiHash.isBlank()) {
             _authState.value = IrisAuthState.NotConfigured
             return
         }
         if (client != null) return
         appContext = context.applicationContext
+        activeAccountKey = accountKey.takeIf { it.matches(Regex("[a-z0-9_]{1,48}")) } ?: "default"
+        runCatching { IrisSecureStore.put(context, "active_account_key", activeAccountKey) }
+        ensureAccountListed(context, activeAccountKey)
         currentApiId = apiId
         currentApiHash = apiHash
         _authState.value = IrisAuthState.Connecting
         _chatsLoaded.value = false
         try {
-            client = Client.create({ update -> main.post { handleUpdate(update) } }, null, null)
+            val generation = ++clientGeneration
+            client = Client.create({ update ->
+                if (generation == clientGeneration) main.post { handleUpdate(update) }
+            }, null, null)
         } catch (error: Throwable) {
             currentApiHash = ""
             _authState.value = IrisAuthState.Error(error.message ?: "Не удалось запустить Telegram")
@@ -103,14 +117,16 @@ object TdLibManager {
                     TdApi.AuthorizationStateWaitTdlibParameters.CONSTRUCTOR -> {
                         val context = appContext ?: return
                         val params = TdApi.SetTdlibParameters()
-                        val databaseDir = context.filesDir.resolve("tdlib")
-                        val filesDir = context.filesDir.resolve("tdlib-files")
+                        val databaseDir = if (activeAccountKey == "default") context.filesDir.resolve("tdlib")
+                            else context.filesDir.resolve("tdlib_accounts").resolve(activeAccountKey)
+                        val filesDir = if (activeAccountKey == "default") context.filesDir.resolve("tdlib-files")
+                            else context.filesDir.resolve("tdlib-files").resolve(activeAccountKey)
                         databaseDir.mkdirs()
                         filesDir.mkdirs()
                         params.databaseDirectory = databaseDir.absolutePath
                         params.filesDirectory = filesDir.absolutePath
                         params.databaseEncryptionKey = try {
-                            databaseEncryptionKey(context)
+                            databaseEncryptionKey(context, activeAccountKey)
                         } catch (error: Exception) {
                             pendingInitError = "Не удалось открыть зашифрованную локальную базу: ${error.message ?: "ошибка ключа"}"
                             client?.send(TdApi.Close(), null)
@@ -170,10 +186,33 @@ object TdLibManager {
                     TdApi.AuthorizationStateClosed.CONSTRUCTOR -> main.post {
                         client = null
                         currentApiHash = ""
-                        stateBeforeError = IrisAuthState.NotConfigured
-                        val message = pendingInitError ?: "Соединение с Telegram закрыто"
-                        pendingInitError = null
-                        _authState.value = IrisAuthState.Error(message)
+                        activeChatId = 0L
+                        _chats.value = emptyList()
+                        _messages.value = emptyList()
+                        _contacts.value = emptyList()
+                        _profile.value = null
+                        _chatsLoaded.value = false
+                        _messagesLoaded.value = false
+                        _contactsLoaded.value = false
+                        val nextKey = pendingAccountKey
+                        if (nextKey != null) {
+                            val context = appContext
+                            val nextId = pendingAccountApiId
+                            val nextHash = pendingAccountApiHash
+                            pendingAccountKey = null
+                            pendingAccountApiHash = ""
+                            pendingAccountApiId = 0
+                            if (context != null && nextId > 0 && nextHash.isNotBlank()) {
+                                start(context, nextId, nextHash, nextKey)
+                            } else {
+                                _authState.value = IrisAuthState.Error("Не удалось переключить аккаунт: отсутствуют данные приложения")
+                            }
+                        } else {
+                            stateBeforeError = IrisAuthState.NotConfigured
+                            val message = pendingInitError ?: "Соединение с Telegram закрыто"
+                            pendingInitError = null
+                            _authState.value = IrisAuthState.Error(message)
+                        }
                     }
                 }
             }
@@ -268,34 +307,37 @@ object TdLibManager {
         }
     }
 
-    private fun databaseEncryptionKey(context: Context): ByteArray {
+    private fun databaseEncryptionKey(context: Context, accountKey: String): ByteArray {
         fun decodeAndValidate(encoded: String): ByteArray {
             val decoded = Base64.decode(encoded, Base64.NO_WRAP)
             require(decoded.size == 32) { "неверная длина ключа базы TDLib" }
             return decoded
         }
 
-        val secure = IrisSecureStore.get(context, "tdlib_db_key")
+        val preferenceName = if (accountKey == "default") "tdlib_db_key" else "tdlib_db_key_$accountKey"
+        val secure = IrisSecureStore.get(context, preferenceName)
         if (secure != null) return decodeAndValidate(secure)
-        if (IrisSecureStore.contains(context, "tdlib_db_key")) {
-            throw IllegalStateException("ключ базы повреждён или недоступен в Android Keystore")
+        if (IrisSecureStore.contains(context, preferenceName)) {
+            throw IllegalStateException("ключ базы аккаунта повреждён или недоступен в Android Keystore")
         }
 
-        // Migrate an earlier local key into Android Keystore-backed encrypted storage.
-        val legacyPrefs = context.getSharedPreferences("iris_private", Context.MODE_PRIVATE)
-        val legacy = legacyPrefs.getString("tdlib_db_key", null)
-        if (legacy != null) {
-            val key = decodeAndValidate(legacy)
-            IrisSecureStore.put(context, "tdlib_db_key", legacy)
-            check(legacyPrefs.edit().remove("tdlib_db_key").commit()) {
-                "не удалось удалить старый незашифрованный ключ базы"
+        // Only the original default account has a legacy plaintext database key.
+        if (accountKey == "default") {
+            val legacyPrefs = context.getSharedPreferences("iris_private", Context.MODE_PRIVATE)
+            val legacy = legacyPrefs.getString("tdlib_db_key", null)
+            if (legacy != null) {
+                val key = decodeAndValidate(legacy)
+                IrisSecureStore.put(context, preferenceName, legacy)
+                check(legacyPrefs.edit().remove("tdlib_db_key").commit()) {
+                    "не удалось удалить старый незашифрованный ключ базы"
+                }
+                return key
             }
-            return key
         }
 
         val key = ByteArray(32)
         SecureRandom().nextBytes(key)
-        IrisSecureStore.put(context, "tdlib_db_key", Base64.encodeToString(key, Base64.NO_WRAP))
+        IrisSecureStore.put(context, preferenceName, Base64.encodeToString(key, Base64.NO_WRAP))
         return key
     }
 
