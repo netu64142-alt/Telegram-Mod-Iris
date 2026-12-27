@@ -88,7 +88,13 @@ object TdLibManager {
                         filesDir.mkdirs()
                         params.databaseDirectory = databaseDir.absolutePath
                         params.filesDirectory = filesDir.absolutePath
-                        params.databaseEncryptionKey = databaseEncryptionKey(context)
+                        params.databaseEncryptionKey = try {
+                            databaseEncryptionKey(context)
+                        } catch (error: Exception) {
+                            pendingInitError = "Не удалось открыть зашифрованную локальную базу: ${error.message ?: "ошибка ключа"}"
+                            client?.send(TdApi.Close(), null)
+                            return
+                        }
                         params.useFileDatabase = true
                         params.useChatInfoDatabase = true
                         params.useMessageDatabase = true
@@ -180,6 +186,9 @@ object TdLibManager {
     private fun databaseEncryptionKey(context: Context): ByteArray {
         val secure = IrisSecureStore.get(context, "tdlib_db_key")
         if (secure != null) return Base64.decode(secure, Base64.NO_WRAP)
+        if (IrisSecureStore.contains(context, "tdlib_db_key")) {
+            throw IllegalStateException("ключ базы повреждён или недоступен в Android Keystore")
+        }
 
         // Migrate an earlier local key into Android Keystore-backed encrypted storage.
         val legacyPrefs = context.getSharedPreferences("iris_private", Context.MODE_PRIVATE)
