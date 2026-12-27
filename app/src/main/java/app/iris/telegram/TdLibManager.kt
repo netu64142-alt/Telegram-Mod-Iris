@@ -14,7 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 data class IrisChat(
     val id: Long,
     val title: String,
-    val lastMessage: String = ""
+    val lastMessage: String = "",
+    val kind: String = "Все"
 )
 
 data class IrisMessage(val id: Long, val text: String, val outgoing: Boolean)
@@ -170,7 +171,14 @@ object TdLibManager {
     private fun updateChat(chat: TdApi.Chat) {
         val preview = chat.lastMessage?.let { messagePreview(it) } ?: ""
         main.post {
-            val next = _chats.value.filterNot { it.id == chat.id } + IrisChat(chat.id, chat.title, preview)
+            val kind = when (val type = chat.type) {
+                is TdApi.ChatTypePrivate -> "Личные"
+                is TdApi.ChatTypeBasicGroup -> "Группы"
+                is TdApi.ChatTypeSupergroup -> if (type.isChannel) "Каналы" else "Группы"
+                is TdApi.ChatTypeSecret -> "Личные"
+                else -> "Все"
+            }
+            val next = _chats.value.filterNot { it.id == chat.id } + IrisChat(chat.id, chat.title, preview, kind)
             _chats.value = next
         }
     }
