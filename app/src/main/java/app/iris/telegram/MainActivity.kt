@@ -60,7 +60,7 @@ class MainActivity : FragmentActivity() {
                 locked = appLockEnabled && !appUnlocked,
                 appLockEnabled = appLockEnabled,
                 onUnlock = { showBiometricPrompt() },
-                onAppLockChange = { setAppLockEnabled(it) }
+                onAppLockChange = { updateAppLockEnabled(it) }
             )
         }
     }
@@ -72,7 +72,7 @@ class MainActivity : FragmentActivity() {
         super.onPause()
     }
 
-    private fun setAppLockEnabled(enabled: Boolean) {
+    private fun updateAppLockEnabled(enabled: Boolean) {
         if (enabled) {
             val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 BiometricManager.Authenticators.BIOMETRIC_WEAK or
