@@ -2,6 +2,7 @@ package app.iris.telegram
 
 import android.os.Bundle
 import android.graphics.BitmapFactory
+import android.content.Intent
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.os.Handler
@@ -17,6 +18,7 @@ import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -734,7 +736,21 @@ private fun ChatScreen(
                                                 Text("Не удалось открыть изображение", color = Color.LightGray, fontSize = 12.sp)
                                             }
                                         } else if (message.mediaPath != null) {
-                                            Text("Загружено: ${message.mediaFileName ?: "медиафайл"}", color = Color.LightGray, fontSize = 12.sp)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Загружено: ${message.mediaFileName ?: "медиафайл"}", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                                TextButton(onClick = {
+                                                    runCatching {
+                                                        val file = File(message.mediaPath!!)
+                                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                                                        val mime = message.mediaMimeType ?: "*/*"
+                                                        val viewIntent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        context.startActivity(Intent.createChooser(viewIntent, "Открыть файл"))
+                                                    }.onFailure {
+                                                        Toast.makeText(context, "Не удалось открыть файл: ${it.message ?: "ошибка"}", Toast.LENGTH_LONG).show()
+                                                    }
+                                                }) { Text("Открыть") }
+                                            }
                                         } else {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Column(Modifier.weight(1f)) {
