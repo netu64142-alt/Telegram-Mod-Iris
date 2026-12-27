@@ -30,6 +30,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
@@ -488,15 +492,21 @@ private fun ChatListScreen(
 @Composable
 private fun TelegramBottomBar(selectedTab: String, onSelect: (String) -> Unit) {
     val palette = IrisPaletteLocal.current
+    val items = listOf(
+        Triple("Чаты", Icons.Default.ChatBubbleOutline, "Чаты"),
+        Triple("Контакты", Icons.Default.Contacts, "Контакты"),
+        Triple("Настройки", Icons.Default.Settings, "Настройки"),
+        Triple("Профиль", Icons.Default.Person, "Профиль")
+    )
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
-        .background(palette.panel.copy(alpha = .96f), RoundedCornerShape(34.dp))
+        .background(palette.panel.copy(alpha = .97f), RoundedCornerShape(34.dp))
         .padding(6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        listOf("Чаты" to "●", "Контакты" to "◉", "Настройки" to "⚙", "Профиль" to "●").forEach { (label, glyph) ->
+        items.forEach { (label, icon, description) ->
             val active = selectedTab == label
             Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
                 .background(if (active) palette.accent.copy(alpha = .18f) else Color.Transparent)
                 .clickable { onSelect(label) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(glyph, color = if (active) palette.accent else Color.White, fontSize = 21.sp)
+                Icon(icon, contentDescription = description, tint = if (active) palette.accent else Color.White, modifier = Modifier.size(23.dp))
                 Text(label, color = if (active) palette.accent else Color.White, fontSize = 11.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
             }
