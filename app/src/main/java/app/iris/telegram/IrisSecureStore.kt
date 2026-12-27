@@ -77,6 +77,15 @@ object IrisSecureStore {
     }
 
     @Synchronized
+    fun remove(context: Context, name: String) {
+        require(name.matches(Regex("[a-z0-9_]{1,64}"))) { "Invalid secure preference name" }
+        val removed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(name)
+            .commit()
+        check(removed) { "Unable to remove encrypted Iris preference" }
+    }
+
+    @Synchronized
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
