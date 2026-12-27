@@ -748,7 +748,7 @@ private fun ChatScreen(
                                                         else -> "Файл"
                                                     }, color = Color.White, fontSize = 13.sp, maxLines = 2)
                                                     if (message.mediaProgress != null && message.mediaProgress < 1f) {
-                                                        LinearProgressIndicator(progress = { message.mediaProgress }, modifier = Modifier.fillMaxWidth())
+                                                        LinearProgressIndicator(progress = { message.mediaProgress ?: 0f }, modifier = Modifier.fillMaxWidth())
                                                     }
                                                 }
                                                 TextButton(onClick = {
