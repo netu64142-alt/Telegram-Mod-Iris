@@ -170,12 +170,21 @@ object TdLibManager {
     }
 
     private fun databaseEncryptionKey(context: Context): ByteArray {
-        val prefs = context.getSharedPreferences("iris_private", Context.MODE_PRIVATE)
-        val stored = prefs.getString("tdlib_db_key", null)
-        if (stored != null) return Base64.decode(stored, Base64.NO_WRAP)
+        val secure = IrisSecureStore.get(context, "tdlib_db_key")
+        if (secure != null) return Base64.decode(secure, Base64.NO_WRAP)
+
+        // Migrate an earlier local key into Android Keystore-backed encrypted storage.
+        val legacyPrefs = context.getSharedPreferences("iris_private", Context.MODE_PRIVATE)
+        val legacy = legacyPrefs.getString("tdlib_db_key", null)
+        if (legacy != null) {
+            IrisSecureStore.put(context, "tdlib_db_key", legacy)
+            legacyPrefs.edit().remove("tdlib_db_key").apply()
+            return Base64.decode(legacy, Base64.NO_WRAP)
+        }
+
         val key = ByteArray(32)
         SecureRandom().nextBytes(key)
-        prefs.edit().putString("tdlib_db_key", Base64.encodeToString(key, Base64.NO_WRAP)).apply()
+        IrisSecureStore.put(context, "tdlib_db_key", Base64.encodeToString(key, Base64.NO_WRAP))
         return key
     }
 
