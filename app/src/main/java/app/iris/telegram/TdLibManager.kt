@@ -26,6 +26,7 @@ data class IrisMessage(
     val mediaPath: String? = null,
     val mediaFileName: String? = null,
     val mediaKind: String? = null,
+    val mediaMimeType: String? = null,
     val mediaProgress: Float? = null
 )
 data class IrisContact(val id: Long, val name: String, val username: String, val phone: String)
@@ -124,7 +125,7 @@ object TdLibManager {
                         params.systemLanguageCode = context.resources.configuration.locales[0].toLanguageTag()
                         params.deviceModel = Build.MODEL ?: "Android"
                         params.systemVersion = Build.VERSION.RELEASE ?: "Android"
-                        params.applicationVersion = "0.3.0"
+                        params.applicationVersion = "0.4.0"
                         client?.send(params) { result ->
                             if (result is TdApi.Error) {
                                 pendingInitError = result.message
@@ -341,6 +342,17 @@ object TdLibManager {
             is TdApi.MessageSticker -> "sticker"
             else -> null
         }
+        val mimeType = when (content) {
+            is TdApi.MessagePhoto -> "image/jpeg"
+            is TdApi.MessageVideo -> content.video.mimeType
+            is TdApi.MessageDocument -> content.document.mimeType
+            is TdApi.MessageAudio -> content.audio.mimeType
+            is TdApi.MessageVoiceNote -> content.voiceNote.mimeType
+            is TdApi.MessageVideoNote -> "video/mp4"
+            is TdApi.MessageAnimation -> content.animation.mimeType
+            is TdApi.MessageSticker -> "image/webp"
+            else -> null
+        }
         val caption = when (content) {
             is TdApi.MessagePhoto -> content.caption.text
             is TdApi.MessageVideo -> content.caption.text
@@ -363,6 +375,7 @@ object TdLibManager {
             completedPath,
             fileName,
             kind,
+            mimeType,
             progress
         )
     }
