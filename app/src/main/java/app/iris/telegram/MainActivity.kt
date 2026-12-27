@@ -764,12 +764,13 @@ private fun ChatScreen(
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            val uploadAccountKey = TdLibManager.currentAccountKey()
             Thread {
                 var copiedFile: File? = null
                 try {
                     val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
                     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
-                    val directory = File(context.cacheDir, "iris_uploads").resolve(TdLibManager.currentAccountKey()).apply { mkdirs() }
+                    val directory = File(context.cacheDir, "iris_uploads").resolve(uploadAccountKey).apply { mkdirs() }
                     // Remove only abandoned temporary uploads older than seven days.
                     // Recent files may still be read by TDLib while an upload is active.
                     val staleBefore = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
@@ -798,7 +799,16 @@ private fun ChatScreen(
                         }
                     }
                     val readyFile = outputFile
+                    if (TdLibManager.currentAccountKey() != uploadAccountKey) {
+                        readyFile.delete()
+                        throw IllegalStateException("Аккаунт изменился. Файл не был отправлен.")
+                    }
                     Handler(Looper.getMainLooper()).post {
+                        if (TdLibManager.currentAccountKey() != uploadAccountKey) {
+                            readyFile.delete()
+                            Toast.makeText(context, "Аккаунт изменился. Файл не был отправлен.", Toast.LENGTH_LONG).show()
+                            return@post
+                        }
                         TdLibManager.sendMedia(chat.id, readyFile.absolutePath, mimeType in setOf("image/jpeg", "image/png", "image/webp")) { error ->
                             if (error != null) {
                                 Toast.makeText(context, "Не удалось отправить файл: $error", Toast.LENGTH_LONG).show()
