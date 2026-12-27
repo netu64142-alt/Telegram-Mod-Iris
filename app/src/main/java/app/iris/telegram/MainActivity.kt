@@ -1,8 +1,13 @@
 package app.iris.telegram
 
 import android.os.Bundle
+import android.os.Build
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import android.widget.Toast
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
@@ -27,28 +32,118 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.collectAsState
 
 private val IrisBg = Color(0xFF101019)
 private val IrisPanel = Color(0xFF1B1B29)
 private val IrisAccent = Color(0xFF9B78FF)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    var appLockEnabled by mutableStateOf(false)
+        private set
+    var appUnlocked by mutableStateOf(true)
+        private set
+    private var biometricPromptActive = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appLockEnabled = IrisSecureStore.get(this, "app_lock_enabled") == "true"
+        appUnlocked = !appLockEnabled
         // Prevent screenshots, screen recording, and sensitive task snapshots in Recents.
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
         enableEdgeToEdge()
-        setContent { IrisApp() }
+        setContent {
+            IrisApp(
+                locked = appLockEnabled && !appUnlocked,
+                appLockEnabled = appLockEnabled,
+                onUnlock = { showBiometricPrompt() },
+                onAppLockChange = { setAppLockEnabled(it) }
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (appLockEnabled && !appUnlocked) showBiometricPrompt()
+    }
+
+    override fun onPause() {
+        if (appLockEnabled && !biometricPromptActive) appUnlocked = false
+        super.onPause()
+    }
+
+    private fun setAppLockEnabled(enabled: Boolean) {
+        if (enabled) {
+            val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            } else {
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+            }
+            val availability = BiometricManager.from(this).canAuthenticate(authenticators)
+            if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+                Toast.makeText(this, "Настройте отпечаток, распознавание лица или блокировку экрана телефона", Toast.LENGTH_LONG).show()
+                return
+            }
+        }
+        runCatching { IrisSecureStore.put(this, "app_lock_enabled", enabled.toString()) }
+            .onFailure {
+                Toast.makeText(this, "Не удалось сохранить настройку защиты", Toast.LENGTH_LONG).show()
+                return
+            }
+        appLockEnabled = enabled
+        if (!enabled) appUnlocked = true
+        Toast.makeText(this, if (enabled) "Защита Iris включена" else "Защита Iris выключена", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showBiometricPrompt() {
+        if (!appLockEnabled || appUnlocked || biometricPromptActive || isFinishing) return
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+        if (BiometricManager.from(this).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            Toast.makeText(this, "Биометрия или блокировка экрана недоступна", Toast.LENGTH_LONG).show()
+            return
+        }
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                biometricPromptActive = false
+                appUnlocked = true
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                biometricPromptActive = false
+                appUnlocked = false
+            }
+        })
+        val builder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Разблокировать Iris")
+            .setSubtitle("Подтвердите личность, чтобы открыть приложение")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(authenticators)
+        } else {
+            builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                .setNegativeButtonText("Отмена")
+        }
+        biometricPromptActive = true
+        prompt.authenticate(builder.build())
     }
 }
 
 @Composable
-private fun IrisApp() {
+private fun IrisApp(
+    locked: Boolean,
+    appLockEnabled: Boolean,
+    onUnlock: () -> Unit,
+    onAppLockChange: (Boolean) -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("iris_private", android.content.Context.MODE_PRIVATE) }
     fun loadApiCredential(name: String): String {
@@ -78,6 +173,7 @@ private fun IrisApp() {
     var password by remember { mutableStateOf("") }
     var messageText by remember { mutableStateOf("") }
     var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
     val auth by TdLibManager.authState.collectAsState()
     val chats by TdLibManager.chats.collectAsState()
     val chatsLoaded by TdLibManager.chatsLoaded.collectAsState()
@@ -92,14 +188,20 @@ private fun IrisApp() {
             apiHash = ""
         }
     }
-    BackHandler(enabled = selectedChat != null) {
-        selectedChat = null
+    BackHandler(enabled = selectedChat != null || showSettings) {
+        if (showSettings) showSettings = false else selectedChat = null
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = IrisAccent, background = IrisBg,
         surface = IrisPanel, onBackground = Color.White, onSurface = Color.White)) {
         Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = IrisBg) {
             when {
+                locked -> LockScreen(onUnlock)
+                showSettings -> SettingsScreen(
+                    appLockEnabled = appLockEnabled,
+                    onAppLockChange = onAppLockChange,
+                    onBack = { showSettings = false }
+                )
                 selectedChat != null && auth is IrisAuthState.Ready -> {
                     val chat = selectedChat!!
                     LaunchedEffect(chat.id) { TdLibManager.openChat(chat.id) }
@@ -111,9 +213,12 @@ private fun IrisApp() {
                         }
                     }, { selectedChat = null })
                 }
-                auth is IrisAuthState.Ready -> ChatListScreen(chats, chatsLoaded) { selected ->
-                    selectedChat = selected
-                }
+                auth is IrisAuthState.Ready -> ChatListScreen(
+                    chats = chats,
+                    chatsLoaded = chatsLoaded,
+                    onSelect = { selected -> selectedChat = selected },
+                    onOpenSettings = { showSettings = true }
+                )
                 auth is IrisAuthState.WaitingPhone -> AuthInputScreen(
                     title = "Вход в Telegram",
                     subtitle = "Введите номер телефона в международном формате.",
@@ -253,15 +358,25 @@ private fun ErrorScreen(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ChatListScreen(chats: List<IrisChat>, chatsLoaded: Boolean, onSelect: (IrisChat) -> Unit) {
+private fun ChatListScreen(
+    chats: List<IrisChat>,
+    chatsLoaded: Boolean,
+    onSelect: (IrisChat) -> Unit,
+    onOpenSettings: () -> Unit
+) {
     var query by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("Все") }
     val folders = listOf("Все", "Личные", "Группы", "Каналы")
     val visibleChats = chats.filter { (folder == "Все" || it.kind == folder) && it.title.contains(query, true) }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(22.dp))
-        Text("IRIS", color = IrisAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Text("Сообщения", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("IRIS", color = IrisAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Сообщения", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = onOpenSettings) { Text("Настройки") }
+        }
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Поиск чатов") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
@@ -342,5 +457,56 @@ private fun ChatScreen(
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить", tint = IrisAccent)
             }
         }
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("IRIS", color = IrisAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text("Приложение заблокировано", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Подтвердите личность с помощью биометрии или блокировки экрана телефона.", color = Color.LightGray)
+        Spacer(Modifier.height(22.dp))
+        Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) { Text("Разблокировать") }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    appLockEnabled: Boolean,
+    onAppLockChange: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("Назад") }
+            Text("Настройки", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("Безопасность", color = IrisAccent, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().background(IrisPanel, RoundedCornerShape(16.dp)).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Блокировка Iris", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text("Отпечаток, лицо или PIN/пароль экрана устройства", color = Color.LightGray, fontSize = 12.sp)
+            }
+            Switch(checked = appLockEnabled, onCheckedChange = onAppLockChange)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Защита включается после настройки биометрии или блокировки экрана Android. При сворачивании приложения потребуется повторное подтверждение.",
+            color = Color.Gray,
+            fontSize = 12.sp
+        )
     }
 }
