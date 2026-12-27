@@ -393,6 +393,8 @@ object TdLibManager {
         refreshAccountList(context)
     }
 
+    fun currentAccountKey(): String = activeAccountKey
+
     fun addAccount(context: Context, apiId: Int, apiHash: String) {
         if (apiId <= 0 || apiHash.isBlank()) {
             main.post { postError("Сначала сохраните корректные API ID и API Hash") }
@@ -443,13 +445,16 @@ object TdLibManager {
             try {
                 val databaseRoot = context.filesDir.resolve("tdlib_accounts").canonicalFile
                 val filesRoot = context.filesDir.resolve("tdlib-files").canonicalFile
+                val uploadsRoot = context.cacheDir.resolve("iris_uploads").canonicalFile
                 val databaseDir = databaseRoot.resolve(accountKey).canonicalFile
                 val filesDir = filesRoot.resolve(accountKey).canonicalFile
-                require(databaseDir.parentFile == databaseRoot && filesDir.parentFile == filesRoot) {
+                val uploadsDir = uploadsRoot.resolve(accountKey).canonicalFile
+                require(databaseDir.parentFile == databaseRoot && filesDir.parentFile == filesRoot && uploadsDir.parentFile == uploadsRoot) {
                     "Недопустимый путь данных аккаунта"
                 }
                 check(databaseDir.deleteRecursively()) { "Не удалось удалить локальную базу аккаунта" }
                 check(filesDir.deleteRecursively()) { "Не удалось удалить файлы аккаунта" }
+                check(uploadsDir.deleteRecursively()) { "Не удалось удалить временные файлы аккаунта" }
                 IrisSecureStore.remove(context, "tdlib_db_key_$accountKey")
                 IrisSecureStore.remove(context, "account_label_$accountKey")
                 IrisSecureStore.remove(context, "account_phone_$accountKey")
