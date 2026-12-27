@@ -373,11 +373,15 @@ private fun IrisApp(
                                 },
                                 accounts,
                                 {
+                                    messageText = ""
+                                    selectedChat = null
                                     val savedId = IrisSecureStore.get(context, "api_id")?.toIntOrNull() ?: 0
                                     val savedHash = IrisSecureStore.get(context, "api_hash").orEmpty()
                                     TdLibManager.addAccount(context, savedId, savedHash)
                                 },
                                 { key ->
+                                    messageText = ""
+                                    selectedChat = null
                                     val savedId = IrisSecureStore.get(context, "api_id")?.toIntOrNull() ?: 0
                                     val savedHash = IrisSecureStore.get(context, "api_hash").orEmpty()
                                     TdLibManager.switchAccount(context, key, savedId, savedHash)
