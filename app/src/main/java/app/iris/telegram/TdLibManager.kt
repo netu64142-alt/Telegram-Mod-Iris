@@ -101,6 +101,8 @@ object TdLibManager {
                         params.useSecretChats = true
                         params.apiId = currentApiId
                         params.apiHash = currentApiHash
+                        // Avoid retaining an extra long-lived copy of the API hash in the Iris singleton.
+                        currentApiHash = ""
                         params.systemLanguageCode = context.resources.configuration.locales[0].toLanguageTag()
                         params.deviceModel = Build.MODEL ?: "Android"
                         params.systemVersion = Build.VERSION.RELEASE ?: "Android"
