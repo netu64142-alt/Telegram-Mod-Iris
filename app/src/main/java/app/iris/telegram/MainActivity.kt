@@ -72,6 +72,7 @@ private fun IrisApp() {
     val chats by TdLibManager.chats.collectAsState()
     val chatsLoaded by TdLibManager.chatsLoaded.collectAsState()
     val messages by TdLibManager.messages.collectAsState()
+    val messagesLoaded by TdLibManager.messagesLoaded.collectAsState()
 
     LaunchedEffect(Unit) {
         val id = savedApiId.toIntOrNull() ?: 0
@@ -88,7 +89,7 @@ private fun IrisApp() {
                 selectedChat != null && auth is IrisAuthState.Ready -> {
                     val chat = selectedChat!!
                     LaunchedEffect(chat.id) { TdLibManager.openChat(chat.id) }
-                    ChatScreen(chat, messages, messageText, { messageText = it }, {
+                    ChatScreen(chat, messages, messagesLoaded, messageText, { messageText = it }, {
                         val outgoing = messageText.trim()
                         if (outgoing.isNotEmpty()) {
                             TdLibManager.sendMessage(chat.id, outgoing)
@@ -109,7 +110,7 @@ private fun IrisApp() {
                     title = "Код подтверждения",
                     subtitle = "Введите код, который Telegram отправил вам.",
                     value = code, onValue = { code = it }, button = "Подтвердить",
-                    keyboard = KeyboardType.Number, onSubmit = { TdLibManager.submitCode(code) }
+                    keyboard = KeyboardType.Number, onSubmit = { val entered = code; code = ""; TdLibManager.submitCode(entered) }
                 )
                 auth is IrisAuthState.WaitingEmailAddress -> AuthInputScreen(
                     title = "Электронная почта",
@@ -121,7 +122,7 @@ private fun IrisApp() {
                     title = "Код из почты",
                     subtitle = "Введите код, отправленный Telegram на вашу почту.",
                     value = emailCode, onValue = { emailCode = it }, button = "Подтвердить",
-                    keyboard = KeyboardType.Number, onSubmit = { TdLibManager.submitEmailCode(emailCode) }
+                    keyboard = KeyboardType.Number, onSubmit = { val entered = emailCode; emailCode = ""; TdLibManager.submitEmailCode(entered) }
                 )
                 auth is IrisAuthState.WaitingRegistration -> RegistrationScreen(
                     firstName, { firstName = it }, lastName, { lastName = it }
@@ -130,7 +131,7 @@ private fun IrisApp() {
                     title = "Облачный пароль",
                     subtitle = "Введите пароль двухэтапной проверки Telegram.",
                     value = password, onValue = { password = it }, button = "Войти",
-                    keyboard = KeyboardType.Password, onSubmit = { TdLibManager.submitPassword(password) },
+                    keyboard = KeyboardType.Password, onSubmit = { val entered = password; password = ""; TdLibManager.submitPassword(entered) },
                     secret = true
                 )
                 auth is IrisAuthState.Error -> ErrorScreen((auth as IrisAuthState.Error).message) { TdLibManager.dismissError() }
@@ -285,7 +286,7 @@ private fun ChatListScreen(chats: List<IrisChat>, chatsLoaded: Boolean, onSelect
 
 @Composable
 private fun ChatScreen(
-    chat: IrisChat, messages: List<IrisMessage>, text: String,
+    chat: IrisChat, messages: List<IrisMessage>, messagesLoaded: Boolean, text: String,
     onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -293,14 +294,31 @@ private fun ChatScreen(
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = Color.White) }
             Text(chat.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(12.dp), reverseLayout = false, contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(messages, key = { it.id }) { message ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
-                    Surface(color = if (message.outgoing) Color(0xFF46366C) else IrisPanel, shape = RoundedCornerShape(14.dp)) {
-                        Text(message.text, color = Color.White, modifier = Modifier.padding(12.dp))
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                !messagesLoaded -> CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = IrisAccent
+                )
+                messages.isEmpty() -> Text(
+                    "Пока нет сообщений",
+                    color = Color.LightGray,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                    reverseLayout = false,
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    items(messages, key = { it.id }) { message ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
+                            Surface(color = if (message.outgoing) Color(0xFF46366C) else IrisPanel, shape = RoundedCornerShape(14.dp)) {
+                                Text(message.text, color = Color.White, modifier = Modifier.padding(12.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
-                Spacer(Modifier.height(6.dp))
             }
         }
         Row(Modifier.fillMaxWidth().background(IrisPanel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
