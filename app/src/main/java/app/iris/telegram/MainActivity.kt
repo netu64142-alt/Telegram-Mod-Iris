@@ -209,10 +209,15 @@ private fun IrisApp(
     var telegramStyle by remember {
         mutableStateOf(IrisSecureStore.get(context, "telegram_style") == "true")
     }
-    val palette = if (telegramStyle) {
-        IrisPalette(Color(0xFF0E1621), Color(0xFF17212B), Color(0xFF3390EC), Color(0xFF2B5278), Color(0xFF182533))
-    } else {
-        IrisPalette(Color(0xFF101019), Color(0xFF1B1B29), Color(0xFF9B78FF), Color(0xFF46366C), Color(0xFF1B1B29))
+    var customTheme by remember {
+        mutableStateOf(IrisSecureStore.get(context, "custom_theme") ?: "violet")
+    }
+    val palette = when {
+        telegramStyle -> IrisPalette(Color(0xFF0E1621), Color(0xFF17212B), Color(0xFF3390EC), Color(0xFF2B5278), Color(0xFF182533))
+        customTheme == "blue" -> IrisPalette(Color(0xFF101820), Color(0xFF1B2936), Color(0xFF4DA3FF), Color(0xFF244C73), Color(0xFF1B2936))
+        customTheme == "green" -> IrisPalette(Color(0xFF101A17), Color(0xFF1B2B24), Color(0xFF42C98A), Color(0xFF245B43), Color(0xFF1B2B24))
+        customTheme == "pink" -> IrisPalette(Color(0xFF1A111A), Color(0xFF2A1B2A), Color(0xFFFF79B8), Color(0xFF693451), Color(0xFF2A1B2A))
+        else -> IrisPalette(Color(0xFF101019), Color(0xFF1B1B29), Color(0xFF9B78FF), Color(0xFF46366C), Color(0xFF1B1B29))
     }
     val auth by TdLibManager.authState.collectAsState()
     val chats by TdLibManager.chats.collectAsState()
@@ -261,10 +266,13 @@ private fun IrisApp(
                                 { enabled -> runCatching { IrisSecureStore.put(context, "hide_read_receipts", enabled.toString()) }
                                     .onSuccess { hideReadReceipts = enabled }
                                     .onFailure { Toast.makeText(context, "Не удалось сохранить настройку приватности", Toast.LENGTH_LONG).show() } },
-                                messageFontSize, telegramStyle,
+                                messageFontSize, telegramStyle, customTheme,
                                 { enabled -> runCatching { IrisSecureStore.put(context, "telegram_style", enabled.toString()) }
                                     .onSuccess { telegramStyle = enabled }
                                     .onFailure { Toast.makeText(context, "Не удалось сохранить оформление", Toast.LENGTH_LONG).show() } },
+                                { theme -> runCatching { IrisSecureStore.put(context, "custom_theme", theme) }
+                                    .onSuccess { customTheme = theme }
+                                    .onFailure { Toast.makeText(context, "Не удалось сохранить тему", Toast.LENGTH_LONG).show() } },
                                 { size -> val safe = size.coerceIn(12f, 22f)
                                     runCatching { IrisSecureStore.put(context, "message_font_size", safe.toString()) }
                                         .onSuccess { messageFontSize = safe }
@@ -642,7 +650,9 @@ private fun SettingsScreen(
     onHideReadReceiptsChange: (Boolean) -> Unit,
     messageFontSize: Float,
     telegramStyle: Boolean,
+    customTheme: String,
     onTelegramStyleChange: (Boolean) -> Unit,
+    onCustomThemeChange: (String) -> Unit,
     onMessageFontSizeChange: (Float) -> Unit,
     onBack: () -> Unit
 ) {
@@ -687,12 +697,25 @@ private fun SettingsScreen(
         Text("Внешний вид", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
         Column(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Интерфейс как в Telegram", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Switch(checked = telegramStyle, onCheckedChange = onTelegramStyleChange)
+            Text("Режим оформления", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = telegramStyle, onClick = { onTelegramStyleChange(true) }, label = { Text("Оригинал Telegram") })
+                FilterChip(selected = !telegramStyle, onClick = { onTelegramStyleChange(false) }, label = { Text("Кастом Iris") })
             }
-            Spacer(Modifier.height(4.dp))
-            Text(if (telegramStyle) "Сине-тёмное оформление Telegram" else "Фиолетовое оформление Iris", color = Color.LightGray, fontSize = 12.sp)
+            if (!telegramStyle) {
+                Spacer(Modifier.height(10.dp))
+                Text("Цветовая тема Iris", color = Color.LightGray, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("violet" to "Фиолетовая", "blue" to "Синяя", "green" to "Зелёная", "pink" to "Розовая").forEach { (key, title) ->
+                        FilterChip(selected = customTheme == key, onClick = { onCustomThemeChange(key) }, label = { Text(title, fontSize = 11.sp) })
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(4.dp))
+                Text("Оформление по образцу оригинального Telegram Android.", color = Color.LightGray, fontSize = 12.sp)
+            }
         }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
