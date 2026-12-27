@@ -292,7 +292,7 @@ object TdLibManager {
         }
     }
 
-    fun openChat(chatId: Long) {
+    fun openChat(chatId: Long, markAsRead: Boolean = true) {
         activeChatId = chatId
         _messages.value = emptyList()
         _messagesLoaded.value = false
@@ -306,7 +306,7 @@ object TdLibManager {
                         _messages.value = loaded.distinctBy { it.id }
                         _messagesLoaded.value = true
                         // Only mark incoming messages read while this chat is still visible.
-                        if (unreadIds.isNotEmpty()) {
+                        if (markAsRead && unreadIds.isNotEmpty()) {
                             client?.send(TdApi.ViewMessages(chatId, unreadIds, null, true), null)
                         }
                     }
