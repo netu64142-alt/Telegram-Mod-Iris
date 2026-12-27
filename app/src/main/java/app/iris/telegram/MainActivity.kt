@@ -14,8 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -306,7 +306,7 @@ private fun ChatScreen(
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(IrisPanel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = Color.White) }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Color.White) }
             Text(chat.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -339,7 +339,7 @@ private fun ChatScreen(
         Row(Modifier.fillMaxWidth().background(IrisPanel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = text, onValueChange = onText, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, maxLines = 4)
             IconButton(onClick = onSend, enabled = text.isNotBlank()) {
-                Icon(Icons.Default.Send, contentDescription = "Отправить", tint = IrisAccent)
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить", tint = IrisAccent)
             }
         }
     }
