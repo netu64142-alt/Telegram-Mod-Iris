@@ -121,6 +121,7 @@ private fun ApiCredentialsScreen(
     apiHash: String, onApiHash: (String) -> Unit,
     onContinue: () -> Unit
 ) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("IRIS", color = IrisAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text("Подключение Telegram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -134,7 +135,7 @@ private fun ApiCredentialsScreen(
         Button(onClick = onContinue, Modifier.fillMaxWidth(), enabled = apiId.toIntOrNull()?.let { it > 0 } == true && apiHash.isNotBlank()) {
             Text("Подключить")
         }
-        TextButton(onClick = { androidx.compose.ui.platform.LocalUriHandler.current.openUri("https://my.telegram.org/apps") }) {
+        TextButton(onClick = { uriHandler.openUri("https://my.telegram.org/apps") }) {
             Text("Открыть my.telegram.org")
         }
     }
