@@ -17,10 +17,10 @@ jobs:
       - name: Checkout Iris source
         uses: actions/checkout@v4
       - name: Download TDLib artifact from completed build
-        uses: dawidd6/action-download-artifact@v6
+        uses: actions/download-artifact@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          workflow: tdlib-android.yml
+          repository: ${{ github.repository }}
           run_id: ${{ github.event.workflow_run.id }}
           name: Iris-TDLib-Android-1.8.73
           path: tdlib-artifact
