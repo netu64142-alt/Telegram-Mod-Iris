@@ -4,9 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val telegramApiIdValue = providers.gradleProperty("telegramApiId").orElse("").get()
-val telegramApiHashValue = providers.gradleProperty("telegramApiHash").orElse("").get()
-
 android {
     namespace = "app.iris.telegram"
     compileSdk = 35
@@ -16,8 +13,6 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
-        buildConfigField("String", "TELEGRAM_API_ID", "\"$telegramApiIdValue\"")
-        buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHashValue\"")
     }
     buildFeatures {
         compose = true
