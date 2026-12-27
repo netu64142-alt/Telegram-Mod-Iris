@@ -907,12 +907,14 @@ object TdLibManager {
             }
         }
         val activeClient = client
+        val generation = clientGeneration
         if (activeClient == null) {
             main.post { onResult("Нет подключения к Telegram") }
             return
         }
         activeClient.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
-            main.post {
+            if (generation == clientGeneration) main.post {
+                if (generation != clientGeneration) return@post
                 when (result) {
                     is TdApi.Error -> onResult(result.message)
                     is TdApi.Message -> onResult(null)
