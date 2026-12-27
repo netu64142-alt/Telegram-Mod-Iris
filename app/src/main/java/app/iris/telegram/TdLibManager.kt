@@ -92,8 +92,13 @@ object TdLibManager {
         if (client != null) return
         appContext = context.applicationContext
         activeAccountKey = accountKey.takeIf { it.matches(Regex("[a-z0-9_]{1,48}")) } ?: "default"
-        runCatching { IrisSecureStore.put(context, "active_account_key", activeAccountKey) }
-        ensureAccountListed(context, activeAccountKey)
+        runCatching {
+            IrisSecureStore.put(context, "active_account_key", activeAccountKey)
+            ensureAccountListed(context, activeAccountKey)
+        }.onFailure {
+            _authState.value = IrisAuthState.Error("Не удалось безопасно открыть список аккаунтов: " + (it.message ?: "ошибка хранилища"))
+            return
+        }
         currentApiId = apiId
         currentApiHash = apiHash
         _authState.value = IrisAuthState.Connecting
@@ -265,8 +270,11 @@ object TdLibManager {
     }
 
     private fun accountKeys(context: Context): MutableList<String> {
-        val stored = IrisSecureStore.get(context, "account_keys").orEmpty()
-        val keys = stored.split(',').filter { it.matches(Regex("[a-z0-9_]{1,48}")) }.distinct().toMutableList()
+        val stored = IrisSecureStore.get(context, "account_keys")
+        if (IrisSecureStore.contains(context, "account_keys") && stored == null) {
+            throw IllegalStateException("зашифрованный список аккаунтов повреждён или недоступен")
+        }
+        val keys = stored.orEmpty().split(',').filter { it.matches(Regex("[a-z0-9_]{1,48}")) }.distinct().toMutableList()
         if (keys.isEmpty()) keys.add("default")
         return keys
     }
