@@ -416,26 +416,28 @@ object TdLibManager {
             main.post { onResult("Нельзя удалить активный или системный аккаунт") }
             return
         }
-        try {
-            val databaseRoot = context.filesDir.resolve("tdlib_accounts").canonicalFile
-            val filesRoot = context.filesDir.resolve("tdlib-files").canonicalFile
-            val databaseDir = databaseRoot.resolve(accountKey).canonicalFile
-            val filesDir = filesRoot.resolve(accountKey).canonicalFile
-            require(databaseDir.parentFile == databaseRoot && filesDir.parentFile == filesRoot) {
-                "Недопустимый путь данных аккаунта"
+        Thread {
+            try {
+                val databaseRoot = context.filesDir.resolve("tdlib_accounts").canonicalFile
+                val filesRoot = context.filesDir.resolve("tdlib-files").canonicalFile
+                val databaseDir = databaseRoot.resolve(accountKey).canonicalFile
+                val filesDir = filesRoot.resolve(accountKey).canonicalFile
+                require(databaseDir.parentFile == databaseRoot && filesDir.parentFile == filesRoot) {
+                    "Недопустимый путь данных аккаунта"
+                }
+                check(databaseDir.deleteRecursively()) { "Не удалось удалить локальную базу аккаунта" }
+                check(filesDir.deleteRecursively()) { "Не удалось удалить файлы аккаунта" }
+                IrisSecureStore.remove(context, "tdlib_db_key_$accountKey")
+                IrisSecureStore.remove(context, "account_label_$accountKey")
+                IrisSecureStore.remove(context, "account_phone_$accountKey")
+                val keys = accountKeys(context).filterNot { it == accountKey }
+                IrisSecureStore.put(context, "account_keys", keys.joinToString(","))
+                refreshAccountList(context)
+                main.post { onResult(null) }
+            } catch (error: Exception) {
+                main.post { onResult(error.message ?: "Не удалось удалить аккаунт с устройства") }
             }
-            check(databaseDir.deleteRecursively()) { "Не удалось удалить локальную базу аккаунта" }
-            check(filesDir.deleteRecursively()) { "Не удалось удалить файлы аккаунта" }
-            IrisSecureStore.remove(context, "tdlib_db_key_$accountKey")
-            IrisSecureStore.remove(context, "account_label_$accountKey")
-            IrisSecureStore.remove(context, "account_phone_$accountKey")
-            val keys = accountKeys(context).filterNot { it == accountKey }
-            IrisSecureStore.put(context, "account_keys", keys.joinToString(","))
-            refreshAccountList(context)
-            main.post { onResult(null) }
-        } catch (error: Exception) {
-            main.post { onResult(error.message ?: "Не удалось удалить аккаунт с устройства") }
-        }
+        }.start()
     }
 
     fun refreshAccountData() {
