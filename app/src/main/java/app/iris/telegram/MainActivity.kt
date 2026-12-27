@@ -249,6 +249,7 @@ private fun IrisApp(
     }
     var compactChats by remember { mutableStateOf(IrisSecureStore.get(context, "compact_chats") == "true") }
     var showChatPreviews by remember { mutableStateOf(IrisSecureStore.get(context, "show_chat_previews") != "false") }
+    var notificationsEnabled by remember { mutableStateOf(IrisSecureStore.get(context, "notifications_enabled") == "true") }
     val palette = when {
         telegramStyle -> IrisPalette(Color(0xFF0E1621), Color(0xFF17212B), Color(0xFF3390EC), Color(0xFF2B5278), Color(0xFF182533))
         customTheme == "blue" -> IrisPalette(Color(0xFF101820), Color(0xFF1B2936), Color(0xFF4DA3FF), Color(0xFF244C73), Color(0xFF1B2936))
@@ -265,6 +266,18 @@ private fun IrisApp(
     val contactsLoaded by TdLibManager.contactsLoaded.collectAsState()
     val profile by TdLibManager.profile.collectAsState()
     val accounts by TdLibManager.accounts.collectAsState()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            runCatching { IrisSecureStore.put(context, "notifications_enabled", "true") }
+                .onSuccess {
+                    notificationsEnabled = true
+                    TdLibManager.setNotificationsEnabled(true)
+                }
+                .onFailure { Toast.makeText(context, "Не удалось сохранить настройку уведомлений", Toast.LENGTH_LONG).show() }
+        } else {
+            Toast.makeText(context, "Разрешение на уведомления не выдано", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(Unit) {
         val id = savedApiId.toIntOrNull() ?: 0
@@ -338,6 +351,21 @@ private fun IrisApp(
                                 {
                                     TdLibManager.optimizeMediaCache { error ->
                                         Toast.makeText(context, error?.let { "Не удалось очистить кэш: $it" } ?: "Кэш Telegram оптимизирован", Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                notificationsEnabled,
+                                { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                                        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        runCatching { IrisSecureStore.put(context, "notifications_enabled", enabled.toString()) }
+                                            .onSuccess {
+                                                notificationsEnabled = enabled
+                                                TdLibManager.setNotificationsEnabled(enabled)
+                                            }
+                                            .onFailure { Toast.makeText(context, "Не удалось сохранить настройку уведомлений", Toast.LENGTH_LONG).show() }
                                     }
                                 },
                                 accounts,
@@ -952,6 +980,8 @@ private fun SettingsScreen(
     onCompactChatsChange: (Boolean) -> Unit,
     onShowChatPreviewsChange: (Boolean) -> Unit,
     onClearMediaCache: () -> Unit,
+    notificationsEnabled: Boolean,
+    onNotificationsChange: (Boolean) -> Unit,
     accounts: List<IrisAccount>,
     onAddAccount: () -> Unit,
     onSwitchAccount: (String) -> Unit,
@@ -1035,6 +1065,15 @@ private fun SettingsScreen(
                 Text("Iris не будет вызывать TDLib ViewMessages при открытии истории. Telegram может учитывать прочтение и другими способами.", color = Color.LightGray, fontSize = 12.sp)
             }
             Switch(checked = hideReadReceipts, onCheckedChange = onHideReadReceiptsChange)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Уведомления о сообщениях", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text("Показывать уведомления, пока Iris работает в фоне. Это не заменяет push-доставку после остановки приложения.", color = Color.LightGray, fontSize = 12.sp)
+            }
+            Switch(checked = notificationsEnabled, onCheckedChange = onNotificationsChange)
         }
         Spacer(Modifier.height(24.dp))
         Text("Список чатов", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
