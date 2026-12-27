@@ -387,10 +387,16 @@ private fun IrisApp(
                 else -> ApiCredentialsScreen(apiId, { apiId = it }, apiHash, { apiHash = it }) {
                     val id = apiId.trim().toIntOrNull()
                     if (id != null && id > 0 && apiHash.isNotBlank()) {
-                        IrisSecureStore.put(context, "api_id", id.toString())
-                        IrisSecureStore.put(context, "api_hash", apiHash.trim())
-                        TdLibManager.start(context, id, apiHash.trim())
-                        apiHash = ""
+                        val enteredHash = apiHash.trim()
+                        runCatching {
+                            IrisSecureStore.put(context, "api_id", id.toString())
+                            IrisSecureStore.put(context, "api_hash", enteredHash)
+                        }.onSuccess {
+                            TdLibManager.start(context, id, enteredHash)
+                            apiHash = ""
+                        }.onFailure {
+                            Toast.makeText(context, "Не удалось безопасно сохранить API-данные: ${it.message ?: "ошибка"}", Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }
