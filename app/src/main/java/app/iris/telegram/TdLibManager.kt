@@ -242,6 +242,8 @@ object TdLibManager {
         client?.send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
             if (result is TdApi.Messages) {
                 val loaded = result.messages.map { IrisMessage(it.id, messagePreview(it), it.isOutgoing) }.reversed()
+                val messageIds = result.messages.map { it.id }.toLongArray()
+                if (messageIds.isNotEmpty()) client?.send(TdApi.ViewMessages(chatId, messageIds, true), null)
                 main.post { if (activeChatId == chatId) _messages.value = loaded }
             } else if (result is TdApi.Error) postError(result.message)
         }
