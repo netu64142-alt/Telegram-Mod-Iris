@@ -769,7 +769,7 @@ private fun ChatScreen(
                 try {
                     val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
                     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
-                    val directory = File(context.cacheDir, "iris_uploads").apply { mkdirs() }
+                    val directory = File(context.cacheDir, "iris_uploads").resolve(TdLibManager.currentAccountKey()).apply { mkdirs() }
                     // Remove only abandoned temporary uploads older than seven days.
                     // Recent files may still be read by TDLib while an upload is active.
                     val staleBefore = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
