@@ -12,6 +12,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.text.SimpleDateFormat
 import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
@@ -707,6 +710,38 @@ private fun ChatScreen(
     val palette = IrisPaletteLocal.current
     val context = LocalContext.current
     val messageListState = rememberLazyListState()
+    var showScheduledDialog by remember { mutableStateOf(false) }
+    var scheduledMessages by remember { mutableStateOf<List<IrisMessage>>(emptyList()) }
+    var scheduledLoading by remember { mutableStateOf(false) }
+    var scheduledError by remember { mutableStateOf<String?>(null) }
+    if (showScheduledDialog) {
+        AlertDialog(
+            onDismissRequest = { showScheduledDialog = false },
+            title = { Text("Запланированные сообщения") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    when {
+                        scheduledLoading -> CircularProgressIndicator()
+                        scheduledError != null -> Text(scheduledError!!, color = Color(0xFFFF9999))
+                        scheduledMessages.isEmpty() -> Text("Запланированных сообщений нет")
+                        else -> scheduledMessages.forEach { item ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                Text(
+                                    SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(item.date.toLong() * 1000L)),
+                                    color = palette.accent,
+                                    fontSize = 12.sp
+                                )
+                                Text(item.text, color = Color.White, fontSize = 14.sp)
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = .08f))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showScheduledDialog = false }) { Text("Закрыть") }
+            }
+        )
+    }
     LaunchedEffect(messages.size, messagesLoaded) {
         if (messagesLoaded && messages.isNotEmpty()) {
             val lastVisible = messageListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -772,7 +807,17 @@ private fun ChatScreen(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Color.White) }
-            Text(chat.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(chat.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f), maxLines = 1)
+            TextButton(onClick = {
+                showScheduledDialog = true
+                scheduledLoading = true
+                scheduledError = null
+                TdLibManager.getScheduledMessages(chat.id) { list, error ->
+                    scheduledMessages = list
+                    scheduledError = error
+                    scheduledLoading = false
+                }
+            }) { Text("Запланировано", fontSize = 11.sp) }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
