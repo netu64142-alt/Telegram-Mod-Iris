@@ -795,7 +795,7 @@ private fun ChatScreen(
                     }
                     val readyFile = outputFile
                     Handler(Looper.getMainLooper()).post {
-                        TdLibManager.sendMedia(chat.id, readyFile.absolutePath, mimeType.startsWith("image/")) { error ->
+                        TdLibManager.sendMedia(chat.id, readyFile.absolutePath, mimeType in setOf("image/jpeg", "image/png", "image/webp")) { error ->
                             if (error != null) {
                                 Toast.makeText(context, "Не удалось отправить файл: $error", Toast.LENGTH_LONG).show()
                             } else {
