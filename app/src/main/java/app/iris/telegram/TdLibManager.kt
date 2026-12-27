@@ -460,6 +460,12 @@ object TdLibManager {
             }
         }
 
+        val databaseDir = if (accountKey == "default") context.filesDir.resolve("tdlib")
+            else context.filesDir.resolve("tdlib_accounts").resolve(accountKey)
+        if (databaseDir.exists() && databaseDir.listFiles()?.isNotEmpty() == true) {
+            throw IllegalStateException("ключ зашифрованной базы аккаунта отсутствует; новый ключ не будет создан поверх старых данных")
+        }
+
         val key = ByteArray(32)
         SecureRandom().nextBytes(key)
         IrisSecureStore.put(context, preferenceName, Base64.encodeToString(key, Base64.NO_WRAP))
