@@ -194,13 +194,22 @@ private fun IrisApp(
         // If an encrypted entry exists but cannot be authenticated/decrypted, fail closed.
         // Never fall back to a legacy plaintext value or a build-time embedded secret.
         if (IrisSecureStore.contains(context, name)) {
-            return IrisSecureStore.get(context, name).orEmpty()
+            val decrypted = IrisSecureStore.get(context, name) ?: return ""
+            // If an earlier migration encrypted the value but failed to remove its old
+            // plaintext copy, retry that cleanup only after authenticated decryption.
+            if (prefs.contains(name)) runCatching { prefs.edit().remove(name).commit() }
+            return decrypted
         }
         val legacyValue = prefs.getString(name, null)
         if (!legacyValue.isNullOrBlank()) {
-            IrisSecureStore.put(context, name, legacyValue)
-            check(prefs.edit().remove(name).commit()) { "Не удалось удалить старые незашифрованные данные" }
-            return legacyValue
+            return runCatching {
+                IrisSecureStore.put(context, name, legacyValue)
+                check(prefs.edit().remove(name).commit()) { "Не удалось удалить старые незашифрованные данные" }
+                legacyValue
+            }.getOrElse {
+                Toast.makeText(context, "Не удалось безопасно перенести настройки. Повторите запуск после проверки хранилища.", Toast.LENGTH_LONG).show()
+                ""
+            }
         }
         return ""
     }
