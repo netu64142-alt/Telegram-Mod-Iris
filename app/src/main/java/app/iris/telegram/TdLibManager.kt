@@ -38,7 +38,8 @@ data class IrisMessage(
     val mediaMimeType: String? = null,
     val mediaProgress: Float? = null,
     val translatedText: String? = null,
-    val translationInProgress: Boolean = false
+    val translationInProgress: Boolean = false,
+    val date: Int = 0
 )
 data class IrisContact(val id: Long, val name: String, val username: String, val phone: String)
 data class IrisProfile(val id: Long, val name: String, val username: String, val phone: String, val isPremium: Boolean)
@@ -617,8 +618,26 @@ object TdLibManager {
             fileName,
             kind,
             mimeType,
-            progress
+            progress,
+            date = message.date
         )
+    }
+
+    fun getScheduledMessages(chatId: Long, onResult: (List<IrisMessage>, String?) -> Unit) {
+        val active = client
+        if (active == null) {
+            main.post { onResult(emptyList(), "Нет подключения к Telegram") }
+            return
+        }
+        active.send(TdApi.GetChatScheduledMessages(chatId)) { result ->
+            main.post {
+                when (result) {
+                    is TdApi.Messages -> onResult(result.messages.map { toIrisMessage(it) }.sortedBy { it.date }, null)
+                    is TdApi.Error -> onResult(emptyList(), result.message)
+                    else -> onResult(emptyList(), "Telegram не вернул список запланированных сообщений")
+                }
+            }
+        }
     }
 
     fun translateMessage(messageId: Long, targetLanguage: String = "ru", onResult: (String?) -> Unit = {}) {
