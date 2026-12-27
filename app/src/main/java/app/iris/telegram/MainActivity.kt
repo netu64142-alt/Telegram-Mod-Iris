@@ -311,14 +311,14 @@ private fun IrisApp(
                         if (outgoing.isNotEmpty()) {
                             TdLibManager.sendMessage(chat.id, outgoing) { error ->
                                 if (error == null) {
-                                    if (messageText.trim() == outgoing) messageText = ""
+                                    if (selectedChat?.id == chat.id && messageText.trim() == outgoing) messageText = ""
                                 } else Toast.makeText(context, "Не удалось отправить сообщение: $error", Toast.LENGTH_LONG).show()
                             }
                         }
                     }, { body, sendAt ->
                         TdLibManager.scheduleMessage(chat.id, body, sendAt) { error ->
                             if (error == null) {
-                                if (messageText.trim() == body.trim()) messageText = ""
+                                if (selectedChat?.id == chat.id && messageText.trim() == body.trim()) messageText = ""
                                 Toast.makeText(context, "Сообщение добавлено в запланированные", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "Не удалось запланировать: $error", Toast.LENGTH_LONG).show()
