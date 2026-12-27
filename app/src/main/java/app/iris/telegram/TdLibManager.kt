@@ -123,6 +123,7 @@ object TdLibManager {
                     }
                     TdApi.AuthorizationStateClosed.CONSTRUCTOR -> main.post {
                         client = null
+                        stateBeforeError = IrisAuthState.NotConfigured
                         _authState.value = IrisAuthState.Error("Соединение с Telegram закрыто")
                     }
                 }
