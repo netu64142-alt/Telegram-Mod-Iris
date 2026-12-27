@@ -6,6 +6,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -28,6 +30,7 @@ object IrisSecureStore {
 
     @Synchronized
     fun get(context: Context, name: String): String? {
+        if (!name.matches(Regex("[a-z0-9_]{1,64}"))) return null
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(name, null)
             ?: return null
         return try {
@@ -38,10 +41,15 @@ object IrisSecureStore {
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
             require(iv.size == 12) { "Invalid AES-GCM IV" }
             val encrypted = Base64.decode(parts[1], Base64.NO_WRAP)
+            require(encrypted.size >= 16) { "Invalid AES-GCM ciphertext" }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
             if (isCurrentFormat) cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
-            val value = String(cipher.doFinal(encrypted), Charsets.UTF_8)
+            val plaintext = cipher.doFinal(encrypted)
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val value = decoder.decode(ByteBuffer.wrap(plaintext)).toString()
 
             // Upgrade entries written by the previous version, which did not bind ciphertext
             // to its preference name. Do not discard the recovered value if the upgrade fails.
@@ -54,6 +62,7 @@ object IrisSecureStore {
 
     @Synchronized
     fun put(context: Context, name: String, value: String) {
+        require(name.matches(Regex("[a-z0-9_]{1,64}"))) { "Invalid secure preference name" }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
