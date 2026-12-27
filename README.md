@@ -8,7 +8,7 @@ The app now has an initial integration layer for the official TDLib Java client,
 
 ## Security and privacy
 
-- Telegram API credentials and the local TDLib database key are encrypted with AES-256-GCM; their wrapping key is held by Android Keystore and is not exported by the app.
+- Telegram API credentials and the local TDLib database key are encrypted with AES-256-GCM; their wrapping key is held by Android Keystore and is not exported by the app. Each encrypted value authenticates its preference name as GCM additional authenticated data, preventing ciphertext from being swapped between stored fields.
 - Android backup is disabled so the app's private Telegram data is not copied through the normal Android backup flow.
 - Cleartext HTTP traffic is disabled; the app uses the device's direct network connection and TDLib.
 - Screenshot and screen-recording capture are blocked with Android's `FLAG_SECURE`, including sensitive app snapshots in the recent-apps screen.
