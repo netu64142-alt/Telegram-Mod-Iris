@@ -216,6 +216,8 @@ private fun IrisApp(
     var customTheme by remember {
         mutableStateOf(IrisSecureStore.get(context, "custom_theme") ?: "violet")
     }
+    var compactChats by remember { mutableStateOf(IrisSecureStore.get(context, "compact_chats") == "true") }
+    var showChatPreviews by remember { mutableStateOf(IrisSecureStore.get(context, "show_chat_previews") != "false") }
     val palette = when {
         telegramStyle -> IrisPalette(Color(0xFF0E1621), Color(0xFF17212B), Color(0xFF3390EC), Color(0xFF2B5278), Color(0xFF182533))
         customTheme == "blue" -> IrisPalette(Color(0xFF101820), Color(0xFF1B2936), Color(0xFF4DA3FF), Color(0xFF244C73), Color(0xFF1B2936))
@@ -266,7 +268,7 @@ private fun IrisApp(
                 auth is IrisAuthState.Ready -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         when (selectedTab) {
-                            "Чаты" -> ChatListScreen(chats, chatsLoaded, { selectedChat = it }, { selectedTab = "Настройки" })
+                            "Чаты" -> ChatListScreen(chats, chatsLoaded, compactChats, showChatPreviews, { selectedChat = it }, { selectedTab = "Настройки" })
                             "Контакты" -> ContactsTabScreen(contacts, contactsLoaded, { userId ->
                                 TdLibManager.openContact(userId) { chat -> if (chat != null) selectedChat = chat }
                             }, { TdLibManager.refreshAccountData() })
@@ -275,7 +277,7 @@ private fun IrisApp(
                                 { enabled -> runCatching { IrisSecureStore.put(context, "hide_read_receipts", enabled.toString()) }
                                     .onSuccess { hideReadReceipts = enabled }
                                     .onFailure { Toast.makeText(context, "Не удалось сохранить настройку приватности", Toast.LENGTH_LONG).show() } },
-                                messageFontSize, telegramStyle, customTheme,
+                                messageFontSize, compactChats, showChatPreviews, telegramStyle, customTheme,
                                 { enabled -> runCatching { IrisSecureStore.put(context, "telegram_style", enabled.toString()) }
                                     .onSuccess { telegramStyle = enabled }
                                     .onFailure { Toast.makeText(context, "Не удалось сохранить оформление", Toast.LENGTH_LONG).show() } },
@@ -286,6 +288,8 @@ private fun IrisApp(
                                     runCatching { IrisSecureStore.put(context, "message_font_size", safe.toString()) }
                                         .onSuccess { messageFontSize = safe }
                                         .onFailure { Toast.makeText(context, "Не удалось сохранить размер текста", Toast.LENGTH_LONG).show() } },
+                                { enabled -> runCatching { IrisSecureStore.put(context, "compact_chats", enabled.toString()) }.onSuccess { compactChats = enabled }.onFailure { Toast.makeText(context, "Не удалось сохранить настройку", Toast.LENGTH_LONG).show() } },
+                                { enabled -> runCatching { IrisSecureStore.put(context, "show_chat_previews", enabled.toString()) }.onSuccess { showChatPreviews = enabled }.onFailure { Toast.makeText(context, "Не удалось сохранить настройку", Toast.LENGTH_LONG).show() } },
                                 { selectedTab = "Чаты" }
                             )
                             else -> ProfileTabScreen(profile, { selectedTab = "Настройки" }, { selectedTab = "Чаты" }, { TdLibManager.refreshAccountData() })
@@ -436,6 +440,8 @@ private fun ErrorScreen(message: String, onDismiss: () -> Unit) {
 private fun ChatListScreen(
     chats: List<IrisChat>,
     chatsLoaded: Boolean,
+    compactChats: Boolean,
+    showChatPreviews: Boolean,
     onSelect: (IrisChat) -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -473,13 +479,13 @@ private fun ChatListScreen(
             }
             else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(visibleChats, key = { it.id }) { chat ->
-                    Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(horizontal = if (telegramUi) 16.dp else 0.dp, vertical = if (telegramUi) 8.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(horizontal = if (telegramUi) 16.dp else 0.dp, vertical = if (compactChats) 5.dp else if (telegramUi) 8.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(if (telegramUi) 52.dp else 48.dp).background(palette.accent.copy(alpha = .2f), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                             Text(chat.title.take(1), color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(chat.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text(chat.lastMessage.ifBlank { " " }, color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
+                            if (showChatPreviews) Text(chat.lastMessage.ifBlank { " " }, color = Color.LightGray, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                     HorizontalDivider(color = Color.White.copy(alpha = .06f))
@@ -710,15 +716,19 @@ private fun SettingsScreen(
     hideReadReceipts: Boolean,
     onHideReadReceiptsChange: (Boolean) -> Unit,
     messageFontSize: Float,
+    compactChats: Boolean,
+    showChatPreviews: Boolean,
     telegramStyle: Boolean,
     customTheme: String,
     onTelegramStyleChange: (Boolean) -> Unit,
     onCustomThemeChange: (String) -> Unit,
     onMessageFontSizeChange: (Float) -> Unit,
+    onCompactChatsChange: (Boolean) -> Unit,
+    onShowChatPreviewsChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val palette = IrisPaletteLocal.current
-    Column(Modifier.fillMaxSize().padding(22.dp)) {
+    Column(Modifier.fillMaxSize().padding(22.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("Назад") }
             Text("Настройки", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -753,6 +763,13 @@ private fun SettingsScreen(
                 Text("Iris не будет вызывать TDLib ViewMessages при открытии истории. Telegram может учитывать прочтение и другими способами.", color = Color.LightGray, fontSize = 12.sp)
             }
             Switch(checked = hideReadReceipts, onCheckedChange = onHideReadReceiptsChange)
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Список чатов", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Компактный список", color = Color.White); Text("Уменьшить расстояние между чатами", color = Color.LightGray, fontSize = 12.sp) }; Switch(checked = compactChats, onCheckedChange = onCompactChatsChange) }
+            HorizontalDivider(color = Color.White.copy(alpha = .08f))
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Предпросмотр сообщений", color = Color.White); Text("Скрывать текст последнего сообщения в списке", color = Color.LightGray, fontSize = 12.sp) }; Switch(checked = showChatPreviews, onCheckedChange = onShowChatPreviewsChange) }
         }
         Spacer(Modifier.height(24.dp))
         Text("Внешний вид", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
