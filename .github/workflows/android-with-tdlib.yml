@@ -4,16 +4,8 @@ on:
   workflow_run:
     workflows: ["Build official TDLib for Android"]
     types: [completed]
-  push:
-    branches: ["main"]
-    paths:
-      - "app/**"
-      - "app/build.gradle.kts"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - "licenses/**"
-      - ".github/workflows/android-with-tdlib.yml"
+  workflow_dispatch:
+
 
 permissions:
   actions: read
