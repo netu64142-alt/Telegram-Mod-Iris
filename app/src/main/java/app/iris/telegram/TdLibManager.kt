@@ -113,7 +113,7 @@ object TdLibManager {
                     }
                     TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
                         main.post { _authState.value = IrisAuthState.Ready }
-                        client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 100)) { result ->
+                        client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 1000)) { result ->
                             if (result is TdApi.Error && result.code != 404) postError(result.message)
                         }
                     }
