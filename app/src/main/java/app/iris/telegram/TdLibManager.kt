@@ -183,6 +183,7 @@ object TdLibManager {
     }
 
     private fun handleUpdate(update: TdApi.Object) {
+        val generation = clientGeneration
         when (update.getConstructor()) {
             TdApi.UpdateAuthorizationState.CONSTRUCTOR -> {
                 val state = (update as TdApi.UpdateAuthorizationState).authorizationState
@@ -225,38 +226,42 @@ object TdLibManager {
                         }
                     }
                     TdApi.AuthorizationStateWaitPhoneNumber.CONSTRUCTOR -> main.post {
-                        _authState.value = IrisAuthState.WaitingPhone
+                        if (generation == clientGeneration) _authState.value = IrisAuthState.WaitingPhone
                     }
                     TdApi.AuthorizationStateWaitCode.CONSTRUCTOR -> main.post {
-                        _authState.value = IrisAuthState.WaitingCode
+                        if (generation == clientGeneration) _authState.value = IrisAuthState.WaitingCode
                     }
                     TdApi.AuthorizationStateWaitEmailAddress.CONSTRUCTOR -> main.post {
-                        _authState.value = IrisAuthState.WaitingEmailAddress
+                        if (generation == clientGeneration) _authState.value = IrisAuthState.WaitingEmailAddress
                     }
                     TdApi.AuthorizationStateWaitEmailCode.CONSTRUCTOR -> main.post {
-                        _authState.value = IrisAuthState.WaitingEmailCode
+                        if (generation == clientGeneration) _authState.value = IrisAuthState.WaitingEmailCode
                     }
                     TdApi.AuthorizationStateWaitRegistration.CONSTRUCTOR -> main.post {
-                        _authState.value = IrisAuthState.WaitingRegistration
+                        if (generation == clientGeneration) _authState.value = IrisAuthState.WaitingRegistration
                     }
                     TdApi.AuthorizationStateWaitPassword.CONSTRUCTOR -> main.post {
-                        _authState.value = IrisAuthState.WaitingPassword
+                        if (generation == clientGeneration) _authState.value = IrisAuthState.WaitingPassword
                     }
                     TdApi.AuthorizationStateReady.CONSTRUCTOR -> {
-                        main.post { _authState.value = IrisAuthState.Ready }
+                        main.post { if (generation == clientGeneration) _authState.value = IrisAuthState.Ready }
                         refreshAccountData()
-                        client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 1000)) { result ->
-                            when (result) {
-                                is TdApi.Ok -> main.post { _chatsLoaded.value = true }
-                                is TdApi.Error -> if (result.code != 404) postError(result.message)
+                        val activeClient = client
+                        activeClient?.send(TdApi.LoadChats(TdApi.ChatListMain(), 1000)) { result ->
+                            if (generation == clientGeneration) {
+                                when (result) {
+                                    is TdApi.Ok -> main.post { if (generation == clientGeneration) _chatsLoaded.value = true }
+                                    is TdApi.Error -> if (result.code != 404) postError(result.message)
+                                }
                             }
                         }
                     }
                     TdApi.AuthorizationStateLoggingOut.CONSTRUCTOR,
                     TdApi.AuthorizationStateClosing.CONSTRUCTOR -> main.post {
-                        _authState.value = IrisAuthState.Connecting
+                        if (generation == clientGeneration) _authState.value = IrisAuthState.Connecting
                     }
                     TdApi.AuthorizationStateClosed.CONSTRUCTOR -> main.post {
+                        if (generation != clientGeneration) return@post
                         client = null
                         currentApiHash = ""
                         activeChatId = 0L
@@ -292,12 +297,13 @@ object TdLibManager {
             }
             TdApi.UpdateNewChat.CONSTRUCTOR -> {
                 val chat = (update as TdApi.UpdateNewChat).chat
-                updateChat(chat)
+                updateChat(chat, generation)
             }
             TdApi.UpdateChatTitle.CONSTRUCTOR -> {
                 val item = update as TdApi.UpdateChatTitle
                 val old = _chats.value.firstOrNull { it.id == item.chatId }
                 if (old != null) main.post {
+                    if (generation != clientGeneration) return@post
                     _chats.value = _chats.value.map {
                         if (it.id == item.chatId) it.copy(title = item.title) else it
                     }
@@ -306,6 +312,7 @@ object TdLibManager {
             TdApi.UpdateNewMessage.CONSTRUCTOR -> {
                 val message = (update as TdApi.UpdateNewMessage).message
                 main.post {
+                    if (generation != clientGeneration) return@post
                     if (message.chatId == activeChatId) {
                         _messages.value = (_messages.value + toIrisMessage(message)).distinctBy { it.id }
                     }
@@ -319,6 +326,7 @@ object TdLibManager {
                     (file.local.downloadedSize.toDouble() / file.size.toDouble()).toFloat().coerceIn(0f, 1f)
                 } else null
                 main.post {
+                    if (generation != clientGeneration) return@post
                     _messages.value = _messages.value.map { message ->
                         if (message.mediaFileId == file.id) {
                             message.copy(
@@ -332,6 +340,7 @@ object TdLibManager {
             TdApi.UpdateChatReadInbox.CONSTRUCTOR -> {
                 val item = update as TdApi.UpdateChatReadInbox
                 main.post {
+                    if (generation != clientGeneration) return@post
                     _chats.value = _chats.value.map {
                         if (it.id == item.chatId) it.copy(unreadCount = item.unreadCount) else it
                     }
@@ -341,6 +350,7 @@ object TdLibManager {
                 val item = update as TdApi.UpdateChatLastMessage
                 val preview = item.lastMessage?.let { messagePreview(it) } ?: ""
                 main.post {
+                    if (generation != clientGeneration) return@post
                     _chats.value = _chats.value.map {
                         if (it.id == item.chatId) it.copy(
                             lastMessage = preview,
