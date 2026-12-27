@@ -36,11 +36,11 @@ sealed class IrisAuthState {
 /** Thin Android-facing wrapper around the official TDLib Java client. */
 object TdLibManager {
     private val main = Handler(Looper.getMainLooper())
-    private var client: Client? = null
-    private var appContext: Context? = null
-    private var currentApiId: Int = 0
-    private var currentApiHash: String = ""
-    private var pendingInitError: String? = null
+    @Volatile private var client: Client? = null
+    @Volatile private var appContext: Context? = null
+    @Volatile private var currentApiId: Int = 0
+    @Volatile private var currentApiHash: String = ""
+    @Volatile private var pendingInitError: String? = null
 
     private var stateBeforeError: IrisAuthState = IrisAuthState.NotConfigured
     private val _authState = MutableStateFlow<IrisAuthState>(IrisAuthState.NotConfigured)
@@ -54,7 +54,7 @@ object TdLibManager {
     val messages: StateFlow<List<IrisMessage>> = _messages
     private val _messagesLoaded = MutableStateFlow(false)
     val messagesLoaded: StateFlow<Boolean> = _messagesLoaded
-    private var activeChatId: Long = 0L
+    @Volatile private var activeChatId: Long = 0L
 
     fun start(context: Context, apiId: Int, apiHash: String) {
         if (apiId <= 0 || apiHash.isBlank()) {
