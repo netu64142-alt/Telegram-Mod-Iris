@@ -39,11 +39,11 @@ GitHub Actions workflows:
 
 ## Planned implementation
 
-- Complete and validate the official Telegram Database Library (TDLib) integration for the Telegram protocol and encrypted local data storage.
+- Continue protocol, reconnect, media, and multi-account regression testing against the pinned official TDLib version.
 - Keep Telegram API credentials out of source control. Each user must supply their own API ID and API Hash from https://my.telegram.org/apps; never send login codes or account passwords to the developer.
 - Add push notifications using a configured push provider, integrate VoIP calls/WebRTC, complete the original Telegram-style interface, and finish real-device validation.
 - Add free customization and privacy options where Telegram’s API actually permits them. The current build includes adjustable message text size (12–22 sp), four Iris accent themes, a separate Telegram-style mode, compact chat rows, optional hidden previews, and a read-receipt preference, saved locally in encrypted preferences.
-- Add clear connection-state and retry handling for direct Wi-Fi/mobile connections.
+- Improve clear connection-state and retry handling for direct Wi-Fi/mobile connections.
 - Test on real Android devices before describing a build as ready for daily use.
 
 
