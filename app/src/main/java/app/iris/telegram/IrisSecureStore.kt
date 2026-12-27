@@ -43,7 +43,7 @@ object IrisSecureStore {
             val encrypted = Base64.decode(parts[1], Base64.NO_WRAP)
             require(encrypted.size >= 16) { "Invalid AES-GCM ciphertext" }
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(context), GCMParameterSpec(128, iv))
             if (isCurrentFormat) cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
             val plaintext = cipher.doFinal(encrypted)
             val decoder = Charsets.UTF_8.newDecoder()
@@ -64,7 +64,7 @@ object IrisSecureStore {
     fun put(context: Context, name: String, value: String) {
         require(name.matches(Regex("[a-z0-9_]{1,64}"))) { "Invalid secure preference name" }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey(context))
         cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val encoded = VERSION_PREFIX +
@@ -86,9 +86,17 @@ object IrisSecureStore {
     }
 
     @Synchronized
-    private fun secretKey(): SecretKey {
+    private fun secretKey(context: Context): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+        // Never silently replace a lost Keystore key while encrypted preferences still exist.
+        // Doing so would make the old ciphertext permanently unreadable and could overwrite
+        // individual settings under a different key.
+        val existingValues = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+        check(existingValues.isEmpty()) {
+            "Ключ Android Keystore отсутствует, а зашифрованные настройки ещё существуют"
+        }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         val spec = KeyGenParameterSpec.Builder(
