@@ -29,3 +29,8 @@ It builds a debug APK and uploads it as the `Iris-debug-apk` artifact when the w
 - Implement authorization, chats, messages, media, notifications, and account settings.
 - Add clear connection-state and retry handling for direct Wi-Fi/mobile connections.
 - Test on real Android devices before describing a build as ready for daily use.
+
+
+## Third-party notices
+
+This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit (http://www.openssl.org/). This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). See `licenses/` for the applicable TDLib and OpenSSL license texts.
