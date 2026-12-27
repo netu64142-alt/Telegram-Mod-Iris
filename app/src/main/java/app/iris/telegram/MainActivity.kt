@@ -1,6 +1,7 @@
 package app.iris.telegram
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.os.Handler
@@ -23,6 +24,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -46,6 +48,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +59,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class IrisPalette(val bg: Color, val panel: Color, val accent: Color, val outgoing: Color, val incoming: Color)
 private val IrisPaletteLocal = androidx.compose.runtime.staticCompositionLocalOf {
@@ -694,8 +700,65 @@ private fun ChatScreen(
                     items(messages, key = { it.id }) { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
                             Surface(color = if (message.outgoing) palette.outgoing else palette.incoming, shape = RoundedCornerShape(14.dp)) {
-                                SelectionContainer {
-                                    Text(message.text, color = Color.White, fontSize = messageFontSize.sp, modifier = Modifier.padding(12.dp))
+                                Column(Modifier.widthIn(max = 300.dp).padding(10.dp)) {
+                                    if (message.text.isNotBlank()) {
+                                        SelectionContainer {
+                                            Text(message.text, color = Color.White, fontSize = messageFontSize.sp)
+                                        }
+                                    }
+                                    if (message.mediaFileId != null) {
+                                        Spacer(Modifier.height(6.dp))
+                                        if (message.mediaKind == "photo" && !message.mediaPath.isNullOrBlank()) {
+                                            var photo by remember(message.mediaPath) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                                            LaunchedEffect(message.mediaPath) {
+                                                val path = message.mediaPath
+                                                photo = withContext(Dispatchers.IO) {
+                                                    if (path.isNullOrBlank()) null else runCatching {
+                                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                                        BitmapFactory.decodeFile(path, bounds)
+                                                        var sample = 1
+                                                        while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
+                                                        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                                                        BitmapFactory.decodeFile(path, options)?.asImageBitmap()
+                                                    }.getOrNull()
+                                                }
+                                            }
+                                            if (photo != null) {
+                                                Image(
+                                                    bitmap = photo!!,
+                                                    contentDescription = "Полученное фото",
+                                                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                                                    contentScale = ContentScale.Fit
+                                                )
+                                            } else {
+                                                Text("Не удалось открыть изображение", color = Color.LightGray, fontSize = 12.sp)
+                                            }
+                                        } else if (message.mediaPath != null) {
+                                            Text("Загружено: ${message.mediaFileName ?: "медиафайл"}", color = Color.LightGray, fontSize = 12.sp)
+                                        } else {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(message.mediaFileName ?: when (message.mediaKind) {
+                                                        "photo" -> "Фото"
+                                                        "video" -> "Видео"
+                                                        "audio" -> "Аудио"
+                                                        "voice" -> "Голосовое сообщение"
+                                                        "animation" -> "Анимация"
+                                                        "sticker" -> "Стикер"
+                                                        else -> "Файл"
+                                                    }, color = Color.White, fontSize = 13.sp, maxLines = 2)
+                                                    if (message.mediaProgress != null && message.mediaProgress < 1f) {
+                                                        LinearProgressIndicator(progress = { message.mediaProgress }, modifier = Modifier.fillMaxWidth())
+                                                    }
+                                                }
+                                                TextButton(onClick = {
+                                                    TdLibManager.downloadMessageMedia(message.id) { error ->
+                                                        if (error != null) Toast.makeText(context, "Не удалось загрузить: $error", Toast.LENGTH_LONG).show()
+                                                    }
+                                                }) { Text(if (message.mediaProgress != null && message.mediaProgress < 1f) "${(message.mediaProgress * 100).toInt()}%" else "Скачать") }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
