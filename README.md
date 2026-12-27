@@ -6,6 +6,16 @@ An Android Telegram client project built with Kotlin and Jetpack Compose.
 
 The app now has an initial integration layer for the official TDLib Java client, including phone/code/password authorization, chat synchronization, chat history, and text sending. The native TDLib Android libraries are being built separately by the pinned workflow and will then be packaged into an APK. This integration is still under build and device testing; media transfers, push notifications, calls, and a complete feature set are not yet finished.
 
+## Security and privacy
+
+- Telegram API credentials and the local TDLib database key are encrypted with AES-256-GCM; their wrapping key is held by Android Keystore and is not exported by the app.
+- Android backup is disabled so the app's private Telegram data is not copied through the normal Android backup flow.
+- Cleartext HTTP traffic is disabled; the app uses the device's direct network connection and TDLib.
+- Screenshot and screen-recording capture are blocked with Android's `FLAG_SECURE`, including sensitive app snapshots in the recent-apps screen.
+- Iris uses the official TDLib client rather than a custom implementation of Telegram's cryptography.
+
+These controls improve local-device privacy, but they do not make Iris independently audited or equivalent to Telegram's full security program. A compromised or rooted device, malicious accessibility service, or someone with an unlocked device may still expose information. Secret Chats and server-side account protections remain governed by Telegram and TDLib.
+
 ## Network requirement: no VPN
 
 Iris is intended to connect directly over the device's normal Wi-Fi or mobile-data connection, without requiring the user to enable a VPN. The app must not silently install, enable, or depend on a VPN.
