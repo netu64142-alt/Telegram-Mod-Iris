@@ -712,6 +712,19 @@ private fun ChatScreen(
                                         SelectionContainer {
                                             Text(message.text, color = Color.White, fontSize = messageFontSize.sp)
                                         }
+                                        if (message.translatedText != null) {
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(message.translatedText, color = Color(0xFFB9E6C9), fontSize = messageFontSize.sp)
+                                        } else {
+                                            TextButton(
+                                                onClick = {
+                                                    TdLibManager.translateMessage(message.id) { error ->
+                                                        if (error != null) Toast.makeText(context, "Перевод недоступен: $error", Toast.LENGTH_LONG).show()
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                                            ) { Text("Перевести на русский", fontSize = 11.sp) }
+                                        }
                                     }
                                     if (message.mediaFileId != null) {
                                         Spacer(Modifier.height(6.dp))
