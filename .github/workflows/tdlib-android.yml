@@ -42,7 +42,7 @@ jobs:
           while IFS= read -r so; do
             echo "Checking 16 KB ELF page alignment: $so"
             while IFS= read -r alignment; do
-              value=$((16#$alignment))
+              value=$((16#${alignment#0x}))
               if [ "$value" -lt 16384 ]; then
                 echo "ELF LOAD segment is not 16 KB aligned: $so ($alignment)"
                 exit 1
