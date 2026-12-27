@@ -19,6 +19,9 @@ object IrisSecureStore {
     private const val KEY_ALIAS = "iris.preferences.aes"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
+    fun contains(context: Context, name: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(name)
+
     fun get(context: Context, name: String): String? {
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(name, null)
             ?: return null
