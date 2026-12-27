@@ -33,4 +33,4 @@ It builds a debug APK and uploads it as the `Iris-debug-apk` artifact when the w
 
 ## Third-party notices
 
-This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit (http://www.openssl.org/). This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). See `licenses/` for the applicable TDLib and OpenSSL license texts.
+This product includes software developed by the OpenSSL Project. See `licenses/` for the applicable TDLib and OpenSSL license texts.
