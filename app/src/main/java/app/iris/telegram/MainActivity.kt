@@ -255,11 +255,13 @@ private fun IrisApp(
     val contacts by TdLibManager.contacts.collectAsState()
     val contactsLoaded by TdLibManager.contactsLoaded.collectAsState()
     val profile by TdLibManager.profile.collectAsState()
+    val accounts by TdLibManager.accounts.collectAsState()
 
     LaunchedEffect(Unit) {
         val id = savedApiId.toIntOrNull() ?: 0
         if (id > 0 && savedApiHash.isNotBlank()) {
-            TdLibManager.start(context, id, savedApiHash)
+            val accountKey = IrisSecureStore.get(context, "active_account_key") ?: "default"
+            TdLibManager.start(context, id, savedApiHash, accountKey)
             savedApiHash = ""
             apiHash = ""
         }
@@ -327,6 +329,17 @@ private fun IrisApp(
                                     TdLibManager.optimizeMediaCache { error ->
                                         Toast.makeText(context, error?.let { "Не удалось очистить кэш: $it" } ?: "Кэш Telegram оптимизирован", Toast.LENGTH_LONG).show()
                                     }
+                                },
+                                accounts,
+                                {
+                                    val savedId = IrisSecureStore.get(context, "api_id")?.toIntOrNull() ?: 0
+                                    val savedHash = IrisSecureStore.get(context, "api_hash").orEmpty()
+                                    TdLibManager.addAccount(context, savedId, savedHash)
+                                },
+                                { key ->
+                                    val savedId = IrisSecureStore.get(context, "api_id")?.toIntOrNull() ?: 0
+                                    val savedHash = IrisSecureStore.get(context, "api_hash").orEmpty()
+                                    TdLibManager.switchAccount(context, key, savedId, savedHash)
                                 },
                                 { selectedTab = "Чаты" }
                             )
@@ -908,6 +921,9 @@ private fun SettingsScreen(
     onCompactChatsChange: (Boolean) -> Unit,
     onShowChatPreviewsChange: (Boolean) -> Unit,
     onClearMediaCache: () -> Unit,
+    accounts: List<IrisAccount>,
+    onAddAccount: () -> Unit,
+    onSwitchAccount: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val palette = IrisPaletteLocal.current
@@ -915,6 +931,25 @@ private fun SettingsScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("Назад") }
             Text("Настройки", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("Аккаунты Telegram", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(16.dp)).padding(12.dp)) {
+            accounts.forEach { account ->
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = !account.active) { onSwitchAccount(account.key) }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(account.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        if (account.phone.isNotBlank()) Text(account.phone, color = Color.LightGray, fontSize = 12.sp)
+                    }
+                    Text(if (account.active) "Активен" else "Переключить", color = palette.accent, fontSize = 12.sp)
+                }
+            }
+            Button(onClick = onAddAccount, modifier = Modifier.fillMaxWidth()) { Text("Добавить аккаунт") }
+            Text("Каждый аккаунт хранится в отдельной зашифрованной базе TDLib.", color = Color.LightGray, fontSize = 11.sp)
         }
         Spacer(Modifier.height(22.dp))
         Text("Безопасность", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
