@@ -24,13 +24,13 @@ Direct access can only work when Telegram's servers are reachable from the user'
 
 ## Telegram API credentials
 
-Telegram requires an application API ID and API Hash. The app asks for these on first launch if they are not provisioned by a secure build configuration. Create them at https://my.telegram.org/apps and enter them only inside Iris. Do not put them in source code or send them in chat. Your phone number and Telegram login code are entered directly into the app and are sent to Telegram through TDLib.
+Telegram requires an application API ID and API Hash. The app asks for these on first launch and stores them only in Android Keystore-backed encrypted preferences; API credentials are not injected into the APK at build time. Create them at https://my.telegram.org/apps and enter them only inside Iris. Do not put them in source code or send them in chat. Your phone number and Telegram login code are entered directly into the app and are sent to Telegram through TDLib.
 
 ## Build
 
 GitHub Actions workflows:
 
-- `.github/workflows/tdlib-android.yml` builds pinned official TDLib for Android using NDK r28b and OpenSSL 3.5.10 LTS.
+- `.github/workflows/tdlib-android.yml` builds pinned official TDLib for Android using NDK r28b and OpenSSL 3.5.10 LTS. The current native build targets `arm64-v8a` for the user's ARM64 phone; other ABIs are not included.
 - `.github/workflows/android-with-tdlib.yml` packages the resulting native libraries and Java bindings into the Iris APK.
 - `.github/workflows/android.yml` is the earlier UI-prototype build and is not the release build.
 
