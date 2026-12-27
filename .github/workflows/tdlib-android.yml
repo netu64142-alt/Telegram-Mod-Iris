@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Avoid several expensive native TDLib builds competing for the same runners.
+concurrency:
+  group: tdlib-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-tdlib:
     runs-on: ubuntu-latest
