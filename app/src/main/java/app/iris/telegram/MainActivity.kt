@@ -82,7 +82,7 @@ private fun IrisApp() {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = IrisAccent, background = IrisBg,
         surface = IrisPanel, onBackground = Color.White, onSurface = Color.White)) {
-        Surface(Modifier.fillMaxSize(), color = IrisBg) {
+        Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = IrisBg) {
             when {
                 selectedChat != null && auth is IrisAuthState.Ready -> {
                     val chat = selectedChat!!
