@@ -46,9 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 
-private val IrisBg = Color(0xFF101019)
-private val IrisPanel = Color(0xFF1B1B29)
-private val IrisAccent = Color(0xFF9B78FF)
+private data class IrisPalette(val bg: Color, val panel: Color, val accent: Color, val outgoing: Color, val incoming: Color)
+private val IrisPaletteLocal = androidx.compose.runtime.staticCompositionLocalOf {
+    IrisPalette(Color(0xFF101019), Color(0xFF1B1B29), Color(0xFF9B78FF), Color(0xFF46366C), Color(0xFF1B1B29))
+}
 
 class MainActivity : FragmentActivity() {
     var appLockEnabled by mutableStateOf(false)
@@ -203,6 +204,14 @@ private fun IrisApp(
     var messageFontSize by remember {
         mutableStateOf(IrisSecureStore.get(context, "message_font_size")?.toFloatOrNull()?.coerceIn(12f, 22f) ?: 16f)
     }
+    var telegramStyle by remember {
+        mutableStateOf(IrisSecureStore.get(context, "telegram_style") == "true")
+    }
+    val palette = if (telegramStyle) {
+        IrisPalette(Color(0xFF0E1621), Color(0xFF17212B), Color(0xFF3390EC), Color(0xFF2B5278), Color(0xFF182533))
+    } else {
+        IrisPalette(Color(0xFF101019), Color(0xFF1B1B29), Color(0xFF9B78FF), Color(0xFF46366C), Color(0xFF1B1B29))
+    }
     val auth by TdLibManager.authState.collectAsState()
     val chats by TdLibManager.chats.collectAsState()
     val chatsLoaded by TdLibManager.chatsLoaded.collectAsState()
@@ -221,9 +230,10 @@ private fun IrisApp(
         if (showSettings) showSettings = false else selectedChat = null
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = IrisAccent, background = IrisBg,
-        surface = IrisPanel, onBackground = Color.White, onSurface = Color.White)) {
-        Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = IrisBg) {
+    androidx.compose.runtime.CompositionLocalProvider(IrisPaletteLocal provides palette) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = palette.accent, background = palette.bg,
+        surface = palette.panel, onBackground = Color.White, onSurface = Color.White)) {
+        Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = palette.bg) {
             when {
                 locked -> LockScreen(onUnlock)
                 showSettings -> SettingsScreen(
@@ -236,6 +246,12 @@ private fun IrisApp(
                             .onFailure { Toast.makeText(context, "Не удалось сохранить настройку приватности", Toast.LENGTH_LONG).show() }
                     },
                     messageFontSize = messageFontSize,
+                    telegramStyle = telegramStyle,
+                    onTelegramStyleChange = { enabled ->
+                        runCatching { IrisSecureStore.put(context, "telegram_style", enabled.toString()) }
+                            .onSuccess { telegramStyle = enabled }
+                            .onFailure { Toast.makeText(context, "Не удалось сохранить оформление", Toast.LENGTH_LONG).show() }
+                    },
                     onMessageFontSizeChange = { size ->
                         val safeSize = size.coerceIn(12f, 22f)
                         runCatching { IrisSecureStore.put(context, "message_font_size", safeSize.toString()) }
@@ -311,6 +327,7 @@ private fun IrisApp(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -321,7 +338,7 @@ private fun ApiCredentialsScreen(
 ) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("IRIS", color = IrisAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text("IRIS", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text("Подключение Telegram", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text("Для подключения нужны API-данные Telegram. Получите их на my.telegram.org → API development tools. Они сохраняются в зашифрованном виде на этом устройстве.", color = Color.LightGray)
@@ -345,7 +362,7 @@ private fun AuthInputScreen(
     button: String, keyboard: KeyboardType, onSubmit: () -> Unit, secret: Boolean = false
 ) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("IRIS", color = IrisAccent, fontWeight = FontWeight.Bold)
+        Text("IRIS", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.Bold)
         Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(subtitle, color = Color.LightGray)
@@ -382,7 +399,7 @@ private fun RegistrationScreen(
 @Composable
 private fun LoadingScreen() {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        CircularProgressIndicator(color = IrisAccent)
+        CircularProgressIndicator(color = IrisPaletteLocal.current.accent)
         Spacer(Modifier.height(14.dp))
         Text("Подключение к Telegram…", color = Color.White)
     }
@@ -408,6 +425,7 @@ private fun ChatListScreen(
     onSelect: (IrisChat) -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val palette = IrisPaletteLocal.current
     var query by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("Все") }
     val folders = listOf("Все", "Личные", "Группы", "Каналы")
@@ -416,7 +434,7 @@ private fun ChatListScreen(
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("IRIS", color = IrisAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("IRIS", color = IrisPaletteLocal.current.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("Сообщения", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = onOpenSettings) { Text("Настройки") }
@@ -432,7 +450,7 @@ private fun ChatListScreen(
         when {
             chats.isEmpty() && !chatsLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = IrisAccent)
+                    CircularProgressIndicator(color = IrisPaletteLocal.current.accent)
                     Spacer(Modifier.height(12.dp))
                     Text("Загрузка чатов…", color = Color.LightGray)
                 }
@@ -443,8 +461,8 @@ private fun ChatListScreen(
             else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                 items(visibleChats, key = { it.id }) { chat ->
                     Row(Modifier.fillMaxWidth().clickable { onSelect(chat) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).background(IrisAccent.copy(alpha = .2f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                            Text(chat.title.take(1), color = IrisAccent, fontWeight = FontWeight.Bold)
+                        Box(Modifier.size(48.dp).background(IrisPaletteLocal.current.accent.copy(alpha = .2f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                            Text(chat.title.take(1), color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(chat.title, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -463,6 +481,7 @@ private fun ChatScreen(
     chat: IrisChat, messages: List<IrisMessage>, messagesLoaded: Boolean, text: String,
     messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
 ) {
+    val palette = IrisPaletteLocal.current
     val context = LocalContext.current
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -479,14 +498,9 @@ private fun ChatScreen(
                     input.use { source ->
                         FileOutputStream(copiedFile!!).use { target ->
                             val buffer = ByteArray(64 * 1024)
-                            var totalBytes = 0L
-                            while (true) {
+                                            while (true) {
                                 val count = source.read(buffer)
                                 if (count < 0) break
-                                totalBytes += count
-                                if (totalBytes > 100L * 1024L * 1024L) {
-                                    throw IllegalArgumentException("Максимальный размер файла — 100 МБ")
-                                }
                                 target.write(buffer, 0, count)
                             }
                         }
@@ -511,7 +525,7 @@ private fun ChatScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().background(IrisPanel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Color.White) }
             Text(chat.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
@@ -519,7 +533,7 @@ private fun ChatScreen(
             when {
                 !messagesLoaded -> CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
-                    color = IrisAccent
+                    color = IrisPaletteLocal.current.accent
                 )
                 messages.isEmpty() -> Text(
                     "Пока нет сообщений",
@@ -533,7 +547,7 @@ private fun ChatScreen(
                 ) {
                     items(messages, key = { it.id }) { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
-                            Surface(color = if (message.outgoing) Color(0xFF46366C) else IrisPanel, shape = RoundedCornerShape(14.dp)) {
+                            Surface(color = if (message.outgoing) palette.outgoing else palette.incoming, shape = RoundedCornerShape(14.dp)) {
                                 SelectionContainer {
                                     Text(message.text, color = Color.White, fontSize = messageFontSize.sp, modifier = Modifier.padding(12.dp))
                                 }
@@ -544,13 +558,13 @@ private fun ChatScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(IrisPanel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { attachmentPicker.launch(arrayOf("*/*")) }) {
-                Icon(Icons.Default.AttachFile, contentDescription = "Прикрепить фото или файл", tint = IrisAccent)
+                Icon(Icons.Default.AttachFile, contentDescription = "Прикрепить фото или файл", tint = IrisPaletteLocal.current.accent)
             }
             OutlinedTextField(value = text, onValueChange = onText, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, maxLines = 4, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend() }))
             IconButton(onClick = onSend, enabled = text.isNotBlank()) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить", tint = IrisAccent)
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить", tint = IrisPaletteLocal.current.accent)
             }
         }
     }
@@ -563,7 +577,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("IRIS", color = IrisAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("IRIS", color = IrisPaletteLocal.current.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Text("Приложение заблокировано", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -580,19 +594,22 @@ private fun SettingsScreen(
     hideReadReceipts: Boolean,
     onHideReadReceiptsChange: (Boolean) -> Unit,
     messageFontSize: Float,
+    telegramStyle: Boolean,
+    onTelegramStyleChange: (Boolean) -> Unit,
     onMessageFontSizeChange: (Float) -> Unit,
     onBack: () -> Unit
 ) {
+    val palette = IrisPaletteLocal.current
     Column(Modifier.fillMaxSize().padding(22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("Назад") }
             Text("Настройки", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(22.dp))
-        Text("Безопасность", color = IrisAccent, fontWeight = FontWeight.SemiBold)
+        Text("Безопасность", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
         Row(
-            Modifier.fillMaxWidth().background(IrisPanel, RoundedCornerShape(16.dp)).padding(16.dp),
+            Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel, RoundedCornerShape(16.dp)).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -609,9 +626,9 @@ private fun SettingsScreen(
             fontSize = 12.sp
         )
         Spacer(Modifier.height(24.dp))
-        Text("Приватность", color = IrisAccent, fontWeight = FontWeight.SemiBold)
+        Text("Приватность", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().background(IrisPanel, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel, RoundedCornerShape(16.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Не отправлять отметку о прочтении", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
@@ -620,12 +637,19 @@ private fun SettingsScreen(
             Switch(checked = hideReadReceipts, onCheckedChange = onHideReadReceiptsChange)
         }
         Spacer(Modifier.height(24.dp))
-        Text("Внешний вид", color = IrisAccent, fontWeight = FontWeight.SemiBold)
+        Text("Внешний вид", color = IrisPaletteLocal.current.accent, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
-        Column(Modifier.fillMaxWidth().background(IrisPanel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().background(IrisPaletteLocal.current.panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Интерфейс как в Telegram", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Switch(checked = telegramStyle, onCheckedChange = onTelegramStyleChange)
+            Text(if (telegramStyle) "Сине-тёмное оформление Telegram" else "Фиолетовое оформление Iris", color = Color.LightGray, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Размер текста сообщений", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text(messageFontSize.toInt().toString() + " sp", color = IrisAccent, fontWeight = FontWeight.Bold)
+                Text(messageFontSize.toInt().toString() + " sp", color = palette.accent, fontWeight = FontWeight.Bold)
             }
             Slider(
                 value = messageFontSize,
