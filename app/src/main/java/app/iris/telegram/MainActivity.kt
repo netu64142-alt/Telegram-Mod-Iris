@@ -89,6 +89,7 @@ private fun IrisApp() {
         if (id > 0 && savedApiHash.isNotBlank()) {
             TdLibManager.start(context, id, savedApiHash)
             savedApiHash = ""
+            apiHash = ""
         }
     }
     BackHandler(enabled = selectedChat != null) {
