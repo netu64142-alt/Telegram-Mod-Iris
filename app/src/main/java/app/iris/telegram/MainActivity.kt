@@ -66,7 +66,7 @@ private fun IrisApp() {
         return ""
     }
     val savedApiId = remember { loadApiCredential("api_id") }
-    val savedApiHash = remember { loadApiCredential("api_hash") }
+    var savedApiHash by remember { mutableStateOf(loadApiCredential("api_hash")) }
     var apiId by remember { mutableStateOf(savedApiId) }
     var apiHash by remember { mutableStateOf(savedApiHash) }
     var phone by remember { mutableStateOf("") }
@@ -86,7 +86,10 @@ private fun IrisApp() {
 
     LaunchedEffect(Unit) {
         val id = savedApiId.toIntOrNull() ?: 0
-        if (id > 0 && savedApiHash.isNotBlank()) TdLibManager.start(context, id, savedApiHash)
+        if (id > 0 && savedApiHash.isNotBlank()) {
+            TdLibManager.start(context, id, savedApiHash)
+            savedApiHash = ""
+        }
     }
     BackHandler(enabled = selectedChat != null) {
         selectedChat = null
@@ -152,6 +155,7 @@ private fun IrisApp() {
                         IrisSecureStore.put(context, "api_id", id.toString())
                         IrisSecureStore.put(context, "api_hash", apiHash.trim())
                         TdLibManager.start(context, id, apiHash.trim())
+                        apiHash = ""
                     }
                 }
             }
