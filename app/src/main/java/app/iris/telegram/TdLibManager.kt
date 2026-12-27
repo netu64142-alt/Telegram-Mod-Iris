@@ -52,6 +52,8 @@ object TdLibManager {
     val chatsLoaded: StateFlow<Boolean> = _chatsLoaded
     private val _messages = MutableStateFlow<List<IrisMessage>>(emptyList())
     val messages: StateFlow<List<IrisMessage>> = _messages
+    private val _messagesLoaded = MutableStateFlow(false)
+    val messagesLoaded: StateFlow<Boolean> = _messagesLoaded
     private var activeChatId: Long = 0L
 
     fun start(context: Context, apiId: Int, apiHash: String) {
@@ -160,7 +162,7 @@ object TdLibManager {
             TdApi.UpdateNewMessage.CONSTRUCTOR -> {
                 val message = (update as TdApi.UpdateNewMessage).message
                 if (message.chatId == activeChatId) main.post {
-                    _messages.value = _messages.value + IrisMessage(message.id, messagePreview(message), message.isOutgoing)
+                    _messages.value = (_messages.value + IrisMessage(message.id, messagePreview(message), message.isOutgoing)).distinctBy { it.id }
                 }
             }
             TdApi.UpdateChatLastMessage.CONSTRUCTOR -> {
@@ -271,13 +273,17 @@ object TdLibManager {
     fun openChat(chatId: Long) {
         activeChatId = chatId
         _messages.value = emptyList()
+        _messagesLoaded.value = false
         client?.send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
             if (result is TdApi.Messages) {
                 val loaded = result.messages.map { IrisMessage(it.id, messagePreview(it), it.isOutgoing) }.reversed()
                 val messageIds = result.messages.map { it.id }.toLongArray()
                 if (messageIds.isNotEmpty()) client?.send(TdApi.ViewMessages(chatId, messageIds, null, true), null)
-                main.post { if (activeChatId == chatId) _messages.value = loaded }
-            } else if (result is TdApi.Error) postError(result.message)
+                main.post { if (activeChatId == chatId) { _messages.value = loaded.distinctBy { it.id }; _messagesLoaded.value = true } }
+            } else if (result is TdApi.Error) {
+                main.post { if (activeChatId == chatId) _messagesLoaded.value = true }
+                postError(result.message)
+            }
         }
     }
 
