@@ -1,12 +1,15 @@
 package app.iris.telegram
 
 import android.os.Bundle
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.os.Handler
 import android.os.Looper
 import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.Calendar
 import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
@@ -31,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Settings
@@ -263,6 +267,15 @@ private fun IrisApp(
                         if (outgoing.isNotEmpty()) {
                             TdLibManager.sendMessage(chat.id, outgoing)
                             messageText = ""
+                        }
+                    }, { body, sendAt ->
+                        TdLibManager.scheduleMessage(chat.id, body, sendAt) { error ->
+                            if (error == null) {
+                                messageText = ""
+                                Toast.makeText(context, "Сообщение добавлено в запланированные", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Не удалось запланировать: $error", Toast.LENGTH_LONG).show()
+                            }
                         }
                     }, { selectedChat = null })
                 }
@@ -602,7 +615,8 @@ private fun ProfileTabScreen(
 @Composable
 private fun ChatScreen(
     chat: IrisChat, messages: List<IrisMessage>, messagesLoaded: Boolean, text: String,
-    messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
+    messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit,
+    onSchedule: (String, Long) -> Unit, onBack: () -> Unit
 ) {
     val palette = IrisPaletteLocal.current
     val context = LocalContext.current
@@ -695,6 +709,47 @@ private fun ChatScreen(
                 Icon(Icons.Default.AttachFile, contentDescription = "Прикрепить фото или файл", tint = IrisPaletteLocal.current.accent)
             }
             OutlinedTextField(value = text, onValueChange = onText, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, maxLines = 4, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend() }))
+            IconButton(onClick = {
+                if (text.isNotBlank()) {
+                    val now = Calendar.getInstance()
+                    now.add(Calendar.HOUR_OF_DAY, 1)
+                    val dateDialog = DatePickerDialog(
+                        context,
+                        { _, year, month, day ->
+                            val timeDialog = TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    val scheduled = Calendar.getInstance().apply {
+                                        set(Calendar.YEAR, year)
+                                        set(Calendar.MONTH, month)
+                                        set(Calendar.DAY_OF_MONTH, day)
+                                        set(Calendar.HOUR_OF_DAY, hour)
+                                        set(Calendar.MINUTE, minute)
+                                        set(Calendar.SECOND, 0)
+                                        set(Calendar.MILLISECOND, 0)
+                                    }
+                                    if (scheduled.timeInMillis <= System.currentTimeMillis() + 5000L) {
+                                        Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onSchedule(text.trim(), scheduled.timeInMillis / 1000L)
+                                    }
+                                },
+                                now.get(Calendar.HOUR_OF_DAY),
+                                now.get(Calendar.MINUTE),
+                                true
+                            )
+                            timeDialog.show()
+                        },
+                        now.get(Calendar.YEAR),
+                        now.get(Calendar.MONTH),
+                        now.get(Calendar.DAY_OF_MONTH)
+                    )
+                    dateDialog.datePicker.maxDate = System.currentTimeMillis() + 367L * 24L * 60L * 60L * 1000L
+                    dateDialog.show()
+                }
+            }, enabled = text.isNotBlank()) {
+                Icon(Icons.Default.Schedule, contentDescription = "Запланировать сообщение", tint = IrisPaletteLocal.current.accent)
+            }
             IconButton(onClick = onSend, enabled = text.isNotBlank()) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить", tint = IrisPaletteLocal.current.accent)
             }
