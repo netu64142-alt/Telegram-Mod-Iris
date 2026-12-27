@@ -224,6 +224,9 @@ private fun IrisApp(
     val chatsLoaded by TdLibManager.chatsLoaded.collectAsState()
     val messages by TdLibManager.messages.collectAsState()
     val messagesLoaded by TdLibManager.messagesLoaded.collectAsState()
+    val contacts by TdLibManager.contacts.collectAsState()
+    val contactsLoaded by TdLibManager.contactsLoaded.collectAsState()
+    val profile by TdLibManager.profile.collectAsState()
 
     LaunchedEffect(Unit) {
         val id = savedApiId.toIntOrNull() ?: 0
@@ -260,7 +263,9 @@ private fun IrisApp(
                     Box(Modifier.weight(1f)) {
                         when (selectedTab) {
                             "Чаты" -> ChatListScreen(chats, chatsLoaded, { selectedChat = it }, { selectedTab = "Настройки" })
-                            "Контакты" -> ContactsTabScreen()
+                            "Контакты" -> ContactsTabScreen(contacts, contactsLoaded, { userId ->
+                                TdLibManager.openContact(userId) { chat -> if (chat != null) selectedChat = chat }
+                            }, { TdLibManager.refreshAccountData() })
                             "Настройки" -> SettingsScreen(
                                 appLockEnabled, onAppLockChange, hideReadReceipts,
                                 { enabled -> runCatching { IrisSecureStore.put(context, "hide_read_receipts", enabled.toString()) }
@@ -279,7 +284,7 @@ private fun IrisApp(
                                         .onFailure { Toast.makeText(context, "Не удалось сохранить размер текста", Toast.LENGTH_LONG).show() } },
                                 { selectedTab = "Чаты" }
                             )
-                            else -> ProfileTabScreen({ selectedTab = "Настройки" }, { selectedTab = "Чаты" })
+                            else -> ProfileTabScreen(profile, { selectedTab = "Настройки" }, { selectedTab = "Чаты" }, { TdLibManager.refreshAccountData() })
                         }
                     }
                     TelegramBottomBar(selectedTab) { selectedTab = it }
@@ -500,32 +505,78 @@ private fun TelegramBottomBar(selectedTab: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
-private fun ContactsTabScreen() {
+private fun ContactsTabScreen(
+    contacts: List<IrisContact>,
+    loaded: Boolean,
+    onOpen: (Long) -> Unit,
+    onRefresh: () -> Unit
+) {
     val palette = IrisPaletteLocal.current
-    Column(Modifier.fillMaxSize().background(palette.bg).padding(20.dp)) {
-        Text("Контакты", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
-        Text("Список контактов будет подключён к Telegram отдельно.", color = Color.LightGray)
+    var query by remember { mutableStateOf("") }
+    val visible = contacts.filter { it.name.contains(query, true) || it.username.contains(query, true) || it.phone.contains(query, true) }
+    Column(Modifier.fillMaxSize().background(palette.bg).padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Контакты", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onRefresh) { Text("Обновить", color = palette.accent) }
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Поиск контактов") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        when {
+            !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = palette.accent) }
+            visible.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (contacts.isEmpty()) "Контактов пока нет" else "Ничего не найдено", color = Color.LightGray)
+            }
+            else -> LazyColumn {
+                items(visible, key = { it.id }) { contact ->
+                    Row(Modifier.fillMaxWidth().clickable { onOpen(contact.id) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).background(palette.panel, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                            Text(contact.name.take(1).uppercase(), color = palette.accent, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(contact.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(listOf(contact.username.takeIf { it.isNotBlank() }?.let { "@$it" }, contact.phone.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · ").ifBlank { "Telegram" }, color = Color.LightGray, fontSize = 13.sp)
+                        }
+                    }
+                    HorizontalDivider(color = Color.White.copy(alpha = .06f))
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun ProfileTabScreen(onOpenSettings: () -> Unit, onOpenChats: () -> Unit) {
+private fun ProfileTabScreen(
+    profile: IrisProfile?,
+    onOpenSettings: () -> Unit,
+    onOpenChats: () -> Unit,
+    onRefresh: () -> Unit
+) {
     val palette = IrisPaletteLocal.current
     Column(Modifier.fillMaxSize().background(palette.bg).padding(20.dp)) {
-        Text("Профиль", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(32.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Профиль", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onRefresh) { Text("Обновить", color = palette.accent) }
+        }
+        Spacer(Modifier.height(28.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(104.dp).background(palette.panel, RoundedCornerShape(60.dp)), contentAlignment = Alignment.Center) {
-                    Text("●", color = palette.accent, fontSize = 52.sp)
+                    Text(profile?.name?.take(1)?.uppercase() ?: "?", color = palette.accent, fontSize = 48.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("Мой аккаунт Telegram", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Text("Загрузка данных профиля будет добавлена отдельно", color = Color.LightGray, fontSize = 13.sp)
+                Text(profile?.name ?: "Загрузка профиля…", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                if (profile?.isPremium == true) Text("Telegram Premium", color = palette.accent, fontSize = 13.sp)
             }
         }
         Spacer(Modifier.height(28.dp))
+        Column(Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Text("Телефон", color = Color.LightGray, fontSize = 12.sp)
+            Text(profile?.phone?.takeIf { it.isNotBlank() } ?: "Не указан", color = Color.White, fontSize = 17.sp)
+            Spacer(Modifier.height(18.dp))
+            Text("Имя пользователя", color = Color.LightGray, fontSize = 12.sp)
+            Text(profile?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Не задан", color = Color.White, fontSize = 17.sp)
+        }
+        Spacer(Modifier.height(20.dp))
         Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) { Text("Настройки") }
         OutlinedButton(onClick = onOpenChats, modifier = Modifier.fillMaxWidth()) { Text("Чаты") }
     }
