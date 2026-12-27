@@ -18,7 +18,16 @@ data class IrisChat(
     val kind: String = "Все"
 )
 
-data class IrisMessage(val id: Long, val text: String, val outgoing: Boolean)
+data class IrisMessage(
+    val id: Long,
+    val text: String,
+    val outgoing: Boolean,
+    val mediaFileId: Int? = null,
+    val mediaPath: String? = null,
+    val mediaFileName: String? = null,
+    val mediaKind: String? = null,
+    val mediaProgress: Float? = null
+)
 data class IrisContact(val id: Long, val name: String, val username: String, val phone: String)
 data class IrisProfile(val id: Long, val name: String, val username: String, val phone: String, val isPremium: Boolean)
 
@@ -181,7 +190,24 @@ object TdLibManager {
             TdApi.UpdateNewMessage.CONSTRUCTOR -> {
                 val message = (update as TdApi.UpdateNewMessage).message
                 if (message.chatId == activeChatId) main.post {
-                    _messages.value = (_messages.value + IrisMessage(message.id, messagePreview(message), message.isOutgoing)).distinctBy { it.id }
+                    _messages.value = (_messages.value + toIrisMessage(message)).distinctBy { it.id }
+                }
+            }
+            TdApi.UpdateFile.CONSTRUCTOR -> {
+                val file = (update as TdApi.UpdateFile).file
+                val path = file.local.path.takeIf { file.local.isDownloadingCompleted && it.isNotBlank() }
+                val progress = if (file.size > 0L) {
+                    (file.local.downloadedSize.toDouble() / file.size.toDouble()).toFloat().coerceIn(0f, 1f)
+                } else null
+                main.post {
+                    _messages.value = _messages.value.map { message ->
+                        if (message.mediaFileId == file.id) {
+                            message.copy(
+                                mediaPath = path ?: message.mediaPath,
+                                mediaProgress = if (file.local.isDownloadingCompleted) 1f else progress
+                            )
+                        } else message
+                    }
                 }
             }
             TdApi.UpdateChatLastMessage.CONSTRUCTOR -> {
@@ -285,6 +311,77 @@ object TdLibManager {
         }
     }
 
+    private fun toIrisMessage(message: TdApi.Message): IrisMessage {
+        val content = message.content
+        val file: TdApi.File? = when (content) {
+            is TdApi.MessagePhoto -> content.photo.sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }?.photo
+            is TdApi.MessageVideo -> content.video.video
+            is TdApi.MessageDocument -> content.document.document
+            is TdApi.MessageAudio -> content.audio.audio
+            is TdApi.MessageVoiceNote -> content.voiceNote.voice
+            is TdApi.MessageVideoNote -> content.videoNote.video
+            is TdApi.MessageAnimation -> content.animation.animation
+            is TdApi.MessageSticker -> content.sticker.sticker
+            else -> null
+        }
+        val fileName = when (content) {
+            is TdApi.MessageDocument -> content.document.fileName
+            is TdApi.MessageVideo -> content.video.fileName
+            is TdApi.MessageAudio -> content.audio.fileName
+            else -> null
+        }
+        val kind = when (content) {
+            is TdApi.MessagePhoto -> "photo"
+            is TdApi.MessageVideo -> "video"
+            is TdApi.MessageDocument -> "document"
+            is TdApi.MessageAudio -> "audio"
+            is TdApi.MessageVoiceNote -> "voice"
+            is TdApi.MessageVideoNote -> "video"
+            is TdApi.MessageAnimation -> "animation"
+            is TdApi.MessageSticker -> "sticker"
+            else -> null
+        }
+        val caption = when (content) {
+            is TdApi.MessagePhoto -> content.caption.text
+            is TdApi.MessageVideo -> content.caption.text
+            is TdApi.MessageDocument -> content.caption.text
+            is TdApi.MessageAudio -> content.caption.text
+            is TdApi.MessageVoiceNote -> content.caption.text
+            is TdApi.MessageAnimation -> content.caption.text
+            else -> ""
+        }
+        val completedPath = file?.local?.path?.takeIf { file.local.isDownloadingCompleted && it.isNotBlank() }
+        val progress = file?.let {
+            if (it.size > 0L) (it.local.downloadedSize.toDouble() / it.size.toDouble()).toFloat().coerceIn(0f, 1f)
+            else null
+        }
+        return IrisMessage(
+            message.id,
+            messagePreview(message).let { preview -> if (caption.isNotBlank()) "$preview · $caption" else preview },
+            message.isOutgoing,
+            file?.id,
+            completedPath,
+            fileName,
+            kind,
+            progress
+        )
+    }
+
+    fun downloadMessageMedia(messageId: Long, onResult: (String?) -> Unit = {}) {
+        val message = _messages.value.firstOrNull { it.id == messageId }
+        val fileId = message?.mediaFileId
+        val active = client
+        if (fileId == null || active == null) {
+            main.post { onResult("Медиафайл недоступен для загрузки") }
+            return
+        }
+        active.send(TdApi.DownloadFile(fileId, 16, 0L, 0L, false)) { result ->
+            main.post {
+                if (result is TdApi.Error) onResult(result.message) else onResult(null)
+            }
+        }
+    }
+
     private fun messagePreview(message: TdApi.Message): String {
         return when (val content = message.content) {
             is TdApi.MessageText -> content.text.text
@@ -350,7 +447,7 @@ object TdLibManager {
         _messagesLoaded.value = false
         client?.send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
             if (result is TdApi.Messages) {
-                val loaded = result.messages.map { IrisMessage(it.id, messagePreview(it), it.isOutgoing) }.reversed()
+                val loaded = result.messages.map { toIrisMessage(it) }.reversed()
                 val unreadIds = result.messages.filterNot { it.isOutgoing }.map { it.id }.toLongArray()
                 main.post {
                     // Ignore stale history responses after the user has switched to another chat.
