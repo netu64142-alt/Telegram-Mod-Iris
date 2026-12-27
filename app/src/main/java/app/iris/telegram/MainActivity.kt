@@ -965,7 +965,7 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(palette.panel, RoundedCornerShape(16.dp)).padding(12.dp)) {
             accounts.forEach { account ->
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !account.active) { onSwitchAccount(account.key) }.padding(vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
