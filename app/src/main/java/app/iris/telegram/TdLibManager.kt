@@ -382,6 +382,36 @@ object TdLibManager {
         }
     }
 
+    fun scheduleMessage(chatId: Long, text: String, sendAtEpochSeconds: Long, onResult: (String?) -> Unit) {
+        val activeClient = client
+        if (activeClient == null) {
+            main.post { onResult("Нет подключения к Telegram") }
+            return
+        }
+        val now = System.currentTimeMillis() / 1000L
+        if (text.isBlank()) {
+            main.post { onResult("Нельзя запланировать пустое сообщение") }
+            return
+        }
+        if (sendAtEpochSeconds <= now + 5L || sendAtEpochSeconds > now + 367L * 24L * 60L * 60L) {
+            main.post { onResult("Выберите время от 5 секунд до 367 дней вперёд") }
+            return
+        }
+        val options = TdApi.MessageSendOptions().apply {
+            schedulingState = TdApi.MessageSchedulingStateSendAtDate(sendAtEpochSeconds.toInt())
+        }
+        val content = TdApi.InputMessageText(TdApi.FormattedText(text.trim(), emptyArray()), null, true)
+        activeClient.send(TdApi.SendMessage(chatId, 0L, null, options, null, content)) { result ->
+            main.post {
+                when (result) {
+                    is TdApi.Error -> onResult(result.message)
+                    is TdApi.Message -> onResult(null)
+                    else -> onResult("Telegram не подтвердил запланированное сообщение")
+                }
+            }
+        }
+    }
+
     fun sendMedia(chatId: Long, localPath: String, isPhoto: Boolean, onResult: (String?) -> Unit) {
         val localFile = TdApi.InputFileLocal(localPath)
         val content: TdApi.InputMessageContent = if (isPhoto) {
