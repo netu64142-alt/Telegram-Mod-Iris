@@ -51,18 +51,22 @@ class MainActivity : ComponentActivity() {
 private fun IrisApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("iris_private", android.content.Context.MODE_PRIVATE) }
-    val savedApiId = remember {
-        IrisSecureStore.get(context, "api_id") ?: prefs.getString("api_id", BuildConfig.TELEGRAM_API_ID).orEmpty().also {
-            if (it.isNotBlank()) IrisSecureStore.put(context, "api_id", it)
-            prefs.edit().remove("api_id").apply()
+    fun loadApiCredential(name: String): String {
+        // If an encrypted entry exists but cannot be authenticated/decrypted, fail closed.
+        // Never fall back to a legacy plaintext value or a build-time embedded secret.
+        if (IrisSecureStore.contains(context, name)) {
+            return IrisSecureStore.get(context, name).orEmpty()
         }
-    }
-    val savedApiHash = remember {
-        IrisSecureStore.get(context, "api_hash") ?: prefs.getString("api_hash", BuildConfig.TELEGRAM_API_HASH).orEmpty().also {
-            if (it.isNotBlank()) IrisSecureStore.put(context, "api_hash", it)
-            prefs.edit().remove("api_hash").apply()
+        val legacyValue = prefs.getString(name, null)
+        if (!legacyValue.isNullOrBlank()) {
+            IrisSecureStore.put(context, name, legacyValue)
+            check(prefs.edit().remove(name).commit()) { "Не удалось удалить старые незашифрованные данные" }
+            return legacyValue
         }
+        return ""
     }
+    val savedApiId = remember { loadApiCredential("api_id") }
+    val savedApiHash = remember { loadApiCredential("api_hash") }
     var apiId by remember { mutableStateOf(savedApiId) }
     var apiHash by remember { mutableStateOf(savedApiHash) }
     var phone by remember { mutableStateOf("") }
