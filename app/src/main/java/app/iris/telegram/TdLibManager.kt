@@ -264,6 +264,72 @@ object TdLibManager {
         }
     }
 
+    private fun accountKeys(context: Context): MutableList<String> {
+        val stored = IrisSecureStore.get(context, "account_keys").orEmpty()
+        val keys = stored.split(',').filter { it.matches(Regex("[a-z0-9_]{1,48}")) }.distinct().toMutableList()
+        if (keys.isEmpty()) keys.add("default")
+        return keys
+    }
+
+    private fun refreshAccountList(context: Context) {
+        val keys = accountKeys(context)
+        _accounts.value = keys.map { key ->
+            IrisAccount(
+                key = key,
+                name = IrisSecureStore.get(context, "account_label_$key")?.takeIf { it.isNotBlank() } ?: if (key == "default") "Основной аккаунт" else "Аккаунт",
+                phone = IrisSecureStore.get(context, "account_phone_$key").orEmpty(),
+                active = key == activeAccountKey
+            )
+        }
+    }
+
+    private fun ensureAccountListed(context: Context, key: String) {
+        val keys = accountKeys(context)
+        if (key !in keys) {
+            keys.add(key)
+            IrisSecureStore.put(context, "account_keys", keys.joinToString(","))
+        }
+        refreshAccountList(context)
+    }
+
+    fun addAccount(context: Context, apiId: Int, apiHash: String) {
+        if (apiId <= 0 || apiHash.isBlank()) {
+            main.post { postError("Сначала сохраните корректные API ID и API Hash") }
+            return
+        }
+        val newKey = "acc_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        switchAccount(context, newKey, apiId, apiHash)
+    }
+
+    fun switchAccount(context: Context, accountKey: String, apiId: Int, apiHash: String) {
+        if (!accountKey.matches(Regex("[a-z0-9_]{1,48}")) || apiId <= 0 || apiHash.isBlank()) {
+            main.post { postError("Не удалось проверить параметры аккаунта") }
+            return
+        }
+        if (accountKey == activeAccountKey && client != null) return
+        runCatching { ensureAccountListed(context, accountKey) }.onFailure {
+            main.post { postError("Не удалось сохранить список аккаунтов: " + (it.message ?: "ошибка")) }
+            return
+        }
+        val active = client
+        if (active == null) {
+            start(context, apiId, apiHash, accountKey)
+            return
+        }
+        pendingAccountKey = accountKey
+        pendingAccountApiId = apiId
+        pendingAccountApiHash = apiHash
+        _authState.value = IrisAuthState.Connecting
+        active.send(TdApi.Close()) { result ->
+            if (result is TdApi.Error) main.post {
+                pendingAccountKey = null
+                pendingAccountApiId = 0
+                pendingAccountApiHash = ""
+                _authState.value = IrisAuthState.Error("Не удалось закрыть текущий аккаунт: " + result.message)
+            }
+        }
+    }
+
     fun refreshAccountData() {
         val active = client ?: return
         active.send(TdApi.GetMe()) { result ->
@@ -271,6 +337,13 @@ object TdLibManager {
                 val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ")
                 main.post {
                     _profile.value = IrisProfile(result.id, name.ifBlank { "Telegram" }, result.usernames?.activeUsernames?.firstOrNull().orEmpty(), result.phoneNumber, result.isPremium)
+                    appContext?.let { context ->
+                        runCatching {
+                            IrisSecureStore.put(context, "account_label_$activeAccountKey", name.ifBlank { "Telegram" })
+                            IrisSecureStore.put(context, "account_phone_$activeAccountKey", result.phoneNumber)
+                            refreshAccountList(context)
+                        }
+                    }
                 }
             }
         }
