@@ -255,7 +255,7 @@ private fun IrisApp(
                             TdLibManager.sendMessage(chat.id, outgoing)
                             messageText = ""
                         }
-                    }, { selectedChat = null }, { /* attachment picker is owned by ChatScreen */ })
+                    }, { selectedChat = null })
                 }
                 auth is IrisAuthState.Ready -> ChatListScreen(
                     chats = chats,
@@ -461,8 +461,7 @@ private fun ChatListScreen(
 @Composable
 private fun ChatScreen(
     chat: IrisChat, messages: List<IrisMessage>, messagesLoaded: Boolean, text: String,
-    messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit,
-    onAttach: () -> Unit
+    messageFontSize: Float, onText: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
