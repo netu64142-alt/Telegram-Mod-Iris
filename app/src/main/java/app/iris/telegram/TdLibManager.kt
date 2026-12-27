@@ -166,6 +166,7 @@ object TdLibManager {
                 .setContentTitle(chatTitle)
                 .setContentText(messagePreview(message).take(160))
                 .setContentIntent(openApp)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build()
