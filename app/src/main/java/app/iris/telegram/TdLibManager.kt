@@ -40,6 +40,7 @@ object TdLibManager {
     private var appContext: Context? = null
     private var currentApiId: Int = 0
     private var currentApiHash: String = ""
+    private var pendingInitError: String? = null
 
     private var stateBeforeError: IrisAuthState = IrisAuthState.NotConfigured
     private val _authState = MutableStateFlow<IrisAuthState>(IrisAuthState.NotConfigured)
@@ -94,9 +95,9 @@ object TdLibManager {
                         params.systemVersion = Build.VERSION.RELEASE ?: "Android"
                         params.applicationVersion = "0.2.0"
                         client?.send(params) { result ->
-                            if (result is TdApi.Error) main.post {
-                                stateBeforeError = IrisAuthState.NotConfigured
-                                _authState.value = IrisAuthState.Error(result.message)
+                            if (result is TdApi.Error) {
+                                pendingInitError = result.message
+                                client?.send(TdApi.Close(), null)
                             }
                         }
                     }
@@ -131,7 +132,9 @@ object TdLibManager {
                     TdApi.AuthorizationStateClosed.CONSTRUCTOR -> main.post {
                         client = null
                         stateBeforeError = IrisAuthState.NotConfigured
-                        _authState.value = IrisAuthState.Error("Соединение с Telegram закрыто")
+                        val message = pendingInitError ?: "Соединение с Telegram закрыто"
+                        pendingInitError = null
+                        _authState.value = IrisAuthState.Error(message)
                     }
                 }
             }
