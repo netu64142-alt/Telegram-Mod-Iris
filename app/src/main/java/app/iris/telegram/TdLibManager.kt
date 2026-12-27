@@ -522,6 +522,27 @@ object TdLibManager {
         }
     }
 
+    fun optimizeMediaCache(onResult: (String?) -> Unit) {
+        val active = client
+        if (active == null) {
+            main.post { onResult("Нет подключения к Telegram") }
+            return
+        }
+        // Let TDLib apply its documented default cache limits. This removes cached media
+        // according to Telegram's retention rules; it does not delete messages or chats.
+        active.send(
+            TdApi.OptimizeStorage(-1L, -1, -1, -1, emptyArray(), longArrayOf(), longArrayOf(), true, 0)
+        ) { result ->
+            main.post {
+                when (result) {
+                    is TdApi.Error -> onResult(result.message)
+                    is TdApi.StorageStatistics -> onResult(null)
+                    else -> onResult("Telegram не подтвердил очистку кэша")
+                }
+            }
+        }
+    }
+
     fun sendMedia(chatId: Long, localPath: String, isPhoto: Boolean, onResult: (String?) -> Unit) {
         val localFile = TdApi.InputFileLocal(localPath)
         val content: TdApi.InputMessageContent = if (isPhoto) {
