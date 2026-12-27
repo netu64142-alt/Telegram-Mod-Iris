@@ -106,7 +106,13 @@ object TdLibManager {
         try {
             val generation = ++clientGeneration
             client = Client.create({ update ->
-                if (generation == clientGeneration) main.post { handleUpdate(update) }
+                if (generation == clientGeneration) {
+                    main.post {
+                        // Re-check after queueing: an old client's update may have been
+                        // waiting on the main thread while the user switched accounts.
+                        if (generation == clientGeneration) handleUpdate(update)
+                    }
+                }
             }, null, null)
         } catch (error: Throwable) {
             currentApiHash = ""
