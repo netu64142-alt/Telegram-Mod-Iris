@@ -84,6 +84,8 @@ class MainActivity : FragmentActivity() {
         // If a stored lock flag cannot be authenticated/decrypted, fail closed.
         appLockEnabled = if (lockPreferenceExists) storedLockPreference != "false" else false
         appUnlocked = !appLockEnabled
+        TdLibManager.setNotificationsEnabled(IrisSecureStore.get(this, "notifications_enabled") == "true")
+        TdLibManager.setAppInForeground(true)
         if (lockPreferenceExists && storedLockPreference == null) {
             Toast.makeText(this, "Не удалось проверить настройку защиты. Iris заблокирован до подтверждения личности.", Toast.LENGTH_LONG).show()
         }
@@ -103,9 +105,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        TdLibManager.setAppInForeground(true)
+    }
+
     // Do not launch BiometricPrompt automatically from onResume. A cancelled prompt
     // must leave the explicit unlock screen visible instead of immediately reopening it.
     override fun onPause() {
+        TdLibManager.setAppInForeground(false)
         if (appLockEnabled && !biometricPromptActive) appUnlocked = false
         super.onPause()
     }
