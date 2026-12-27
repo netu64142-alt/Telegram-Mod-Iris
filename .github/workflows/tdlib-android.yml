@@ -28,7 +28,7 @@ jobs:
       - name: Build TDLib using its official Android recipe
         working-directory: tdlib-source/example/android
         run: |
-          docker build --build-arg COMMIT_HASH=61f2c63ee8aa0020f00d1d937b3eefb47a466767 --output ./tdlib .
+          docker build --build-arg COMMIT_HASH=61f2c63ee8aa0020f00d1d937b3eefb47a466767 --build-arg ANDROID_NDK_VERSION=28.1.13356709 --build-arg OPENSSL_VERSION=openssl-3.5.10 --output ./tdlib .
           test -s tdlib/tdlib.zip
           unzip -l tdlib/tdlib.zip
       - name: Upload pinned TDLib Android package
