@@ -37,6 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -200,6 +201,7 @@ private fun IrisApp(
     var messageText by remember { mutableStateOf("") }
     var selectedChat by remember { mutableStateOf<IrisChat?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf("Чаты") }
     var hideReadReceipts by remember { mutableStateOf(IrisSecureStore.get(context, "hide_read_receipts") == "true") }
     var messageFontSize by remember {
         mutableStateOf(IrisSecureStore.get(context, "message_font_size")?.toFloatOrNull()?.coerceIn(12f, 22f) ?: 16f)
@@ -226,8 +228,8 @@ private fun IrisApp(
             apiHash = ""
         }
     }
-    BackHandler(enabled = selectedChat != null || showSettings) {
-        if (showSettings) showSettings = false else selectedChat = null
+    BackHandler(enabled = selectedChat != null || showSettings || selectedTab != "Чаты") {
+        if (selectedChat != null) selectedChat = null else if (showSettings) showSettings = false else selectedTab = "Чаты"
     }
 
     androidx.compose.runtime.CompositionLocalProvider(IrisPaletteLocal provides palette) {
@@ -236,30 +238,6 @@ private fun IrisApp(
         Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = palette.bg) {
             when {
                 locked -> LockScreen(onUnlock)
-                showSettings -> SettingsScreen(
-                    appLockEnabled = appLockEnabled,
-                    onAppLockChange = onAppLockChange,
-                    hideReadReceipts = hideReadReceipts,
-                    onHideReadReceiptsChange = { enabled ->
-                        runCatching { IrisSecureStore.put(context, "hide_read_receipts", enabled.toString()) }
-                            .onSuccess { hideReadReceipts = enabled }
-                            .onFailure { Toast.makeText(context, "Не удалось сохранить настройку приватности", Toast.LENGTH_LONG).show() }
-                    },
-                    messageFontSize = messageFontSize,
-                    telegramStyle = telegramStyle,
-                    onTelegramStyleChange = { enabled ->
-                        runCatching { IrisSecureStore.put(context, "telegram_style", enabled.toString()) }
-                            .onSuccess { telegramStyle = enabled }
-                            .onFailure { Toast.makeText(context, "Не удалось сохранить оформление", Toast.LENGTH_LONG).show() }
-                    },
-                    onMessageFontSizeChange = { size ->
-                        val safeSize = size.coerceIn(12f, 22f)
-                        runCatching { IrisSecureStore.put(context, "message_font_size", safeSize.toString()) }
-                            .onSuccess { messageFontSize = safeSize }
-                            .onFailure { Toast.makeText(context, "Не удалось сохранить размер текста", Toast.LENGTH_LONG).show() }
-                    },
-                    onBack = { showSettings = false }
-                )
                 selectedChat != null && auth is IrisAuthState.Ready -> {
                     val chat = selectedChat!!
                     LaunchedEffect(chat.id, hideReadReceipts) {
@@ -273,12 +251,31 @@ private fun IrisApp(
                         }
                     }, { selectedChat = null })
                 }
-                auth is IrisAuthState.Ready -> ChatListScreen(
-                    chats = chats,
-                    chatsLoaded = chatsLoaded,
-                    onSelect = { selected -> selectedChat = selected },
-                    onOpenSettings = { showSettings = true }
-                )
+                auth is IrisAuthState.Ready -> Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        when (selectedTab) {
+                            "Чаты" -> ChatListScreen(chats, chatsLoaded, { selectedChat = it }, { selectedTab = "Настройки" })
+                            "Контакты" -> ContactsTabScreen()
+                            "Настройки" -> SettingsScreen(
+                                appLockEnabled, onAppLockChange, hideReadReceipts,
+                                { enabled -> runCatching { IrisSecureStore.put(context, "hide_read_receipts", enabled.toString()) }
+                                    .onSuccess { hideReadReceipts = enabled }
+                                    .onFailure { Toast.makeText(context, "Не удалось сохранить настройку приватности", Toast.LENGTH_LONG).show() } },
+                                messageFontSize, telegramStyle,
+                                { enabled -> runCatching { IrisSecureStore.put(context, "telegram_style", enabled.toString()) }
+                                    .onSuccess { telegramStyle = enabled }
+                                    .onFailure { Toast.makeText(context, "Не удалось сохранить оформление", Toast.LENGTH_LONG).show() } },
+                                { size -> val safe = size.coerceIn(12f, 22f)
+                                    runCatching { IrisSecureStore.put(context, "message_font_size", safe.toString()) }
+                                        .onSuccess { messageFontSize = safe }
+                                        .onFailure { Toast.makeText(context, "Не удалось сохранить размер текста", Toast.LENGTH_LONG).show() } },
+                                { selectedTab = "Чаты" }
+                            )
+                            else -> ProfileTabScreen({ selectedTab = "Настройки" }, { selectedTab = "Чаты" })
+                        }
+                    }
+                    TelegramBottomBar(selectedTab) { selectedTab = it }
+                }
                 auth is IrisAuthState.WaitingPhone -> AuthInputScreen(
                     title = "Вход в Telegram",
                     subtitle = "Введите номер телефона в международном формате.",
@@ -434,14 +431,12 @@ private fun ChatListScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = if (telegramUi) 0.dp else 18.dp)) {
         Spacer(Modifier.height(if (telegramUi) 8.dp else 22.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = if (telegramUi) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(if (telegramUi) "Telegram" else "IRIS", color = palette.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(if (telegramUi) "Чаты" else "Сообщения", color = Color.White, fontSize = if (telegramUi) 23.sp else 30.sp, fontWeight = FontWeight.Bold)
-            }
-            TextButton(onClick = onOpenSettings) { Text("Настройки") }
+            Text("◉", color = palette.accent, fontSize = 26.sp)
+            Text(if (telegramUi) "Telegram" else "IRIS", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            TextButton(onClick = onOpenSettings) { Text("⋮", color = Color.White, fontSize = 25.sp) }
         }
         Spacer(Modifier.height(14.dp))
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = if (telegramUi) 12.dp else 0.dp), placeholder = { Text("Поиск") }, singleLine = true)
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = if (telegramUi) 12.dp else 0.dp), placeholder = { Text("⌕  Поиск чатов") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.padding(horizontal = if (telegramUi) 12.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             folders.forEach { item ->
@@ -474,6 +469,57 @@ private fun ChatListScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TelegramBottomBar(selectedTab: String, onSelect: (String) -> Unit) {
+    val palette = IrisPaletteLocal.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+        .background(palette.panel.copy(alpha = .96f), RoundedCornerShape(34.dp))
+        .padding(6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        listOf("Чаты" to "●", "Контакты" to "◉", "Настройки" to "⚙", "Профиль" to "●").forEach { (label, glyph) ->
+            val active = selectedTab == label
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
+                .background(if (active) palette.accent.copy(alpha = .18f) else Color.Transparent)
+                .clickable { onSelect(label) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(glyph, color = if (active) palette.accent else Color.White, fontSize = 21.sp)
+                Text(label, color = if (active) palette.accent else Color.White, fontSize = 11.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactsTabScreen() {
+    val palette = IrisPaletteLocal.current
+    Column(Modifier.fillMaxSize().background(palette.bg).padding(20.dp)) {
+        Text("Контакты", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Text("Список контактов будет подключён к Telegram отдельно.", color = Color.LightGray)
+    }
+}
+
+@Composable
+private fun ProfileTabScreen(onOpenSettings: () -> Unit, onOpenChats: () -> Unit) {
+    val palette = IrisPaletteLocal.current
+    Column(Modifier.fillMaxSize().background(palette.bg).padding(20.dp)) {
+        Text("Профиль", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(32.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(104.dp).background(palette.panel, RoundedCornerShape(60.dp)), contentAlignment = Alignment.Center) {
+                    Text("●", color = palette.accent, fontSize = 52.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Мой аккаунт Telegram", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text("Загрузка данных профиля будет добавлена отдельно", color = Color.LightGray, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+        Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) { Text("Настройки") }
+        OutlinedButton(onClick = onOpenChats, modifier = Modifier.fillMaxWidth()) { Text("Чаты") }
     }
 }
 
