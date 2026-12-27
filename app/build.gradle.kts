@@ -11,9 +11,14 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
+        buildConfigField("String", "TELEGRAM_API_ID", "\"${providers.gradleProperty(\"telegramApiId\").orNull ?: \"\"}\"")
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"${providers.gradleProperty(\"telegramApiHash\").orNull ?: \"\"}\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -30,5 +35,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.annotation:annotation:1.9.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
