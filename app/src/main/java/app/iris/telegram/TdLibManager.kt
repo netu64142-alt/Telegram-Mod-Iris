@@ -61,7 +61,7 @@ object TdLibManager {
         currentApiHash = apiHash
         _authState.value = IrisAuthState.Connecting
         try {
-            client = Client.create({ update -> handleUpdate(update) }, null, null)
+            client = Client.create({ update -> main.post { handleUpdate(update) } }, null, null)
         } catch (error: Throwable) {
             _authState.value = IrisAuthState.Error(error.message ?: "Не удалось запустить Telegram")
         }
