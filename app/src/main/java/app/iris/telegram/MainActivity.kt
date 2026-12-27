@@ -341,6 +341,11 @@ private fun IrisApp(
                                     val savedHash = IrisSecureStore.get(context, "api_hash").orEmpty()
                                     TdLibManager.switchAccount(context, key, savedId, savedHash)
                                 },
+                                { key ->
+                                    TdLibManager.removeAccount(context, key) { error ->
+                                        Toast.makeText(context, error?.let { "Не удалось удалить аккаунт: $it" } ?: "Локальные данные аккаунта удалены", Toast.LENGTH_LONG).show()
+                                    }
+                                },
                                 { selectedTab = "Чаты" }
                             )
                             else -> ProfileTabScreen(profile, { selectedTab = "Настройки" }, { selectedTab = "Чаты" }, { TdLibManager.refreshAccountData() })
@@ -930,9 +935,25 @@ private fun SettingsScreen(
     accounts: List<IrisAccount>,
     onAddAccount: () -> Unit,
     onSwitchAccount: (String) -> Unit,
+    onRemoveAccount: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val palette = IrisPaletteLocal.current
+    var accountPendingRemoval by remember { mutableStateOf<IrisAccount?>(null) }
+    if (accountPendingRemoval != null) {
+        AlertDialog(
+            onDismissRequest = { accountPendingRemoval = null },
+            title = { Text("Удалить аккаунт с устройства?") },
+            text = { Text("Будут удалены локальная база TDLib и загруженные файлы этого аккаунта. Сам аккаунт Telegram и сообщения в облаке не удаляются.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    accountPendingRemoval?.let { onRemoveAccount(it.key) }
+                    accountPendingRemoval = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { accountPendingRemoval = null }) { Text("Отмена") } }
+        )
+    }
     Column(Modifier.fillMaxSize().padding(22.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("Назад") }
@@ -951,7 +972,14 @@ private fun SettingsScreen(
                         Text(account.name, color = Color.White, fontWeight = FontWeight.SemiBold)
                         if (account.phone.isNotBlank()) Text(account.phone, color = Color.LightGray, fontSize = 12.sp)
                     }
-                    Text(if (account.active) "Активен" else "Переключить", color = palette.accent, fontSize = 12.sp)
+                    if (account.active) {
+                        Text("Активен", color = palette.accent, fontSize = 12.sp)
+                    } else {
+                        TextButton(onClick = { onSwitchAccount(account.key) }) { Text("Переключить", fontSize = 12.sp) }
+                        if (account.key.startsWith("acc_")) {
+                            TextButton(onClick = { accountPendingRemoval = account }) { Text("Удалить", color = Color(0xFFFF7777), fontSize = 12.sp) }
+                        }
+                    }
                 }
             }
             Button(onClick = onAddAccount, modifier = Modifier.fillMaxWidth()) { Text("Добавить аккаунт") }
