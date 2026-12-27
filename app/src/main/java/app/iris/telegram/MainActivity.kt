@@ -50,8 +50,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        appLockEnabled = IrisSecureStore.get(this, "app_lock_enabled") == "true"
+        val lockPreferenceExists = IrisSecureStore.contains(this, "app_lock_enabled")
+        val storedLockPreference = IrisSecureStore.get(this, "app_lock_enabled")
+        // If a stored lock flag cannot be authenticated/decrypted, fail closed.
+        appLockEnabled = if (lockPreferenceExists) storedLockPreference != "false" else false
         appUnlocked = !appLockEnabled
+        if (lockPreferenceExists && storedLockPreference == null) {
+            Toast.makeText(this, "Не удалось проверить настройку защиты. Iris заблокирован до подтверждения личности.", Toast.LENGTH_LONG).show()
+        }
         // Prevent screenshots, screen recording, and sensitive task snapshots in Recents.
         window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
