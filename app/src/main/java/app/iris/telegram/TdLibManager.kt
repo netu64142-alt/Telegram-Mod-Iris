@@ -373,39 +373,50 @@ object TdLibManager {
 
     fun refreshAccountData() {
         val active = client ?: return
+        val generation = clientGeneration
         active.send(TdApi.GetMe()) { result ->
-            if (result is TdApi.User) {
+            if (generation == clientGeneration && result is TdApi.User) {
                 val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ")
                 main.post {
-                    _profile.value = IrisProfile(result.id, name.ifBlank { "Telegram" }, result.usernames?.activeUsernames?.firstOrNull().orEmpty(), result.phoneNumber, result.isPremium)
-                    appContext?.let { context ->
-                        runCatching {
-                            IrisSecureStore.put(context, "account_label_$activeAccountKey", name.ifBlank { "Telegram" })
-                            IrisSecureStore.put(context, "account_phone_$activeAccountKey", result.phoneNumber)
-                            refreshAccountList(context)
+                    if (generation == clientGeneration) {
+                        _profile.value = IrisProfile(result.id, name.ifBlank { "Telegram" }, result.usernames?.activeUsernames?.firstOrNull().orEmpty(), result.phoneNumber, result.isPremium)
+                        appContext?.let { context ->
+                            runCatching {
+                                IrisSecureStore.put(context, "account_label_$activeAccountKey", name.ifBlank { "Telegram" })
+                                IrisSecureStore.put(context, "account_phone_$activeAccountKey", result.phoneNumber)
+                                refreshAccountList(context)
+                            }
                         }
                     }
                 }
             }
         }
         active.send(TdApi.GetContacts()) { result ->
-            if (result is TdApi.Users) {
+            if (generation == clientGeneration && result is TdApi.Users) {
                 val mapped = result.userIds.filter { it > 0L }.map { userId ->
-                    // User details are fetched individually below; GetContacts supplies stable IDs.
                     IrisContact(userId, "Загрузка…", "", "")
                 }
-                main.post { _contacts.value = mapped; _contactsLoaded.value = true }
+                main.post {
+                    if (generation == clientGeneration) {
+                        _contacts.value = mapped
+                        _contactsLoaded.value = true
+                    }
+                }
                 mapped.forEach { contact ->
                     active.send(TdApi.GetUser(contact.id)) { userResult ->
-                        if (userResult is TdApi.User) {
+                        if (generation == clientGeneration && userResult is TdApi.User) {
                             val name = listOf(userResult.firstName, userResult.lastName).filter { it.isNotBlank() }.joinToString(" ")
                             val updated = IrisContact(userResult.id, name.ifBlank { "Пользователь" }, userResult.usernames?.activeUsernames?.firstOrNull().orEmpty(), userResult.phoneNumber)
-                            main.post { _contacts.value = _contacts.value.map { if (it.id == updated.id) updated else it } }
+                            main.post {
+                                if (generation == clientGeneration) {
+                                    _contacts.value = _contacts.value.map { if (it.id == updated.id) updated else it }
+                                }
+                            }
                         }
                     }
                 }
-            } else if (result is TdApi.Error) {
-                main.post { _contactsLoaded.value = true }
+            } else if (generation == clientGeneration && result is TdApi.Error) {
+                main.post { if (generation == clientGeneration) _contactsLoaded.value = true }
             }
         }
     }
