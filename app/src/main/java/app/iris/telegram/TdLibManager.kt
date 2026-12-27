@@ -202,22 +202,22 @@ object TdLibManager {
             if (result is TdApi.User) {
                 val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ")
                 main.post {
-                    _profile.value = IrisProfile(result.id, name.ifBlank { "Telegram" }, result.usernames?.activeUsernames?.firstOrNull() ?: result.username, result.phoneNumber, result.isPremium)
+                    _profile.value = IrisProfile(result.id, name.ifBlank { "Telegram" }, result.usernames?.activeUsernames?.firstOrNull().orEmpty(), result.phoneNumber, result.isPremium)
                 }
             }
         }
         active.send(TdApi.GetContacts()) { result ->
             if (result is TdApi.Users) {
-                val mapped = result.userIds.mapNotNull { userId ->
+                val mapped = result.userIds.filter { it > 0L }.map { userId ->
                     // User details are fetched individually below; GetContacts supplies stable IDs.
-                    userId.takeIf { it > 0 }?.let { IrisContact(it, "Загрузка…", "", "") }
+                    IrisContact(userId, "Загрузка…", "", "")
                 }
                 main.post { _contacts.value = mapped; _contactsLoaded.value = true }
                 mapped.forEach { contact ->
                     active.send(TdApi.GetUser(contact.id)) { userResult ->
                         if (userResult is TdApi.User) {
                             val name = listOf(userResult.firstName, userResult.lastName).filter { it.isNotBlank() }.joinToString(" ")
-                            val updated = IrisContact(userResult.id, name.ifBlank { "Пользователь" }, userResult.usernames?.activeUsernames?.firstOrNull() ?: userResult.username, userResult.phoneNumber)
+                            val updated = IrisContact(userResult.id, name.ifBlank { "Пользователь" }, userResult.usernames?.activeUsernames?.firstOrNull().orEmpty(), userResult.phoneNumber)
                             main.post { _contacts.value = _contacts.value.map { if (it.id == updated.id) updated else it } }
                         }
                     }
