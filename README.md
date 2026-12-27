@@ -13,7 +13,8 @@ The app has an initial integration layer for the official TDLib Java client, inc
 - Android backup is disabled so the app's private Telegram data is not copied through the normal Android backup flow.
 - Cleartext HTTP traffic is disabled; the app uses the device's direct network connection and TDLib.
 - Screenshot and screen-recording capture are blocked with Android's `FLAG_SECURE`, including sensitive app snapshots in the recent-apps screen.
-- Optional in-app lock uses AndroidX BiometricPrompt. On Android 11 and newer it accepts supported biometrics or the device PIN/password/pattern; on older Android versions it requires an enrolled biometric. The enabled flag is stored in the encrypted preferences.
+- Optional in-app lock uses AndroidX BiometricPrompt. On Android 11 and newer it accepts supported biometrics or the device PIN/password/pattern; on older Android versions it requires an enrolled biometric. After returning to a locked app, the user explicitly taps Unlock; cancelling the system prompt leaves the lock screen in place. The enabled flag is stored in encrypted preferences.
+- Optional read-receipt privacy setting prevents Iris from explicitly calling TDLib `ViewMessages` when opening a chat. This does not guarantee invisibility of read state in every Telegram scenario; server-side behavior remains controlled by Telegram and TDLib.
 - Iris uses the official TDLib client rather than a custom implementation of Telegram's cryptography.
 
 These controls improve local-device privacy, but they do not make Iris independently audited or equivalent to Telegram's full security program. A compromised or rooted device, malicious accessibility service, or someone with an unlocked device may still expose information. Secret Chats and server-side account protections remain governed by Telegram and TDLib.
