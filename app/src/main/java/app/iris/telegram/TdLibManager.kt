@@ -15,6 +15,8 @@ data class IrisChat(
     val lastMessage: String = ""
 )
 
+data class IrisMessage(val id: Long, val text: String, val outgoing: Boolean)
+
 sealed class IrisAuthState {
     data object NotConfigured : IrisAuthState()
     data object Connecting : IrisAuthState()
@@ -38,6 +40,9 @@ object TdLibManager {
 
     private val _chats = MutableStateFlow<List<IrisChat>>(emptyList())
     val chats: StateFlow<List<IrisChat>> = _chats
+    private val _messages = MutableStateFlow<List<IrisMessage>>(emptyList())
+    val messages: StateFlow<List<IrisMessage>> = _messages
+    private var activeChatId: Long = 0L
 
     fun start(context: Context, apiId: Int, apiHash: String) {
         if (apiId <= 0 || apiHash.isBlank()) {
@@ -118,6 +123,12 @@ object TdLibManager {
                     }
                 }
             }
+            TdApi.UpdateNewMessage.CONSTRUCTOR -> {
+                val message = (update as TdApi.UpdateNewMessage).message
+                if (message.chatId == activeChatId) main.post {
+                    _messages.value = _messages.value + IrisMessage(message.id, messagePreview(message), message.isOutgoing)
+                }
+            }
             TdApi.UpdateChatLastMessage.CONSTRUCTOR -> {
                 val item = update as TdApi.UpdateChatLastMessage
                 val preview = item.lastMessage?.let { messagePreview(it) } ?: ""
@@ -169,6 +180,17 @@ object TdLibManager {
     fun submitPassword(password: String) {
         client?.send(TdApi.CheckAuthenticationPassword(password)) { result ->
             if (result is TdApi.Error) postError(result.message)
+        }
+    }
+
+    fun openChat(chatId: Long) {
+        activeChatId = chatId
+        _messages.value = emptyList()
+        client?.send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
+            if (result is TdApi.Messages) {
+                val loaded = result.messages.map { IrisMessage(it.id, messagePreview(it), it.isOutgoing) }.reversed()
+                main.post { if (activeChatId == chatId) _messages.value = loaded }
+            } else if (result is TdApi.Error) postError(result.message)
         }
     }
 
