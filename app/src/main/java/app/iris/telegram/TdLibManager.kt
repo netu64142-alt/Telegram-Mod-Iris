@@ -93,7 +93,10 @@ object TdLibManager {
                         params.systemVersion = Build.VERSION.RELEASE ?: "Android"
                         params.applicationVersion = "0.2.0"
                         client?.send(params) { result ->
-                            if (result is TdApi.Error) postError(result.message)
+                            if (result is TdApi.Error) main.post {
+                                stateBeforeError = IrisAuthState.NotConfigured
+                                _authState.value = IrisAuthState.Error(result.message)
+                            }
                         }
                     }
                     TdApi.AuthorizationStateWaitPhoneNumber.CONSTRUCTOR -> main.post {
