@@ -218,7 +218,7 @@ object TdLibManager {
                         params.systemLanguageCode = context.resources.configuration.locales[0].toLanguageTag()
                         params.deviceModel = Build.MODEL ?: "Android"
                         params.systemVersion = Build.VERSION.RELEASE ?: "Android"
-                        params.applicationVersion = "0.6.0"
+                        params.applicationVersion = "0.6.1"
                         client?.send(params) { result ->
                             if (result is TdApi.Error) {
                                 pendingInitError = result.message
