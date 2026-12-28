@@ -854,6 +854,38 @@ object TdLibManager {
         }
     }
 
+    /** Loads the next older page without replacing the messages already visible. */
+    fun loadOlderMessages(chatId: Long, onResult: (Int, String?) -> Unit = { _, _ -> }) {
+        val active = client
+        val generation = clientGeneration
+        if (active == null || chatId != activeChatId) {
+            main.post { onResult(0, "Нет активного чата или подключения") }
+            return
+        }
+        val oldestMessageId = _messages.value.firstOrNull()?.id
+        if (oldestMessageId == null) {
+            main.post { onResult(0, null) }
+            return
+        }
+        active.send(TdApi.GetChatHistory(chatId, oldestMessageId, 0, 50, false)) { result ->
+            if (generation == clientGeneration && chatId == activeChatId) {
+                main.post {
+                    if (generation != clientGeneration || chatId != activeChatId) return@post
+                    when (result) {
+                        is TdApi.Messages -> {
+                            val older = result.messages.map { toIrisMessage(it) }.reversed()
+                            val existingIds = _messages.value.asSequence().map { it.id }.toHashSet()
+                            val uniqueOlder = older.filterNot { it.id in existingIds }
+                            _messages.value = uniqueOlder + _messages.value
+                            onResult(uniqueOlder.size, null)
+                        }
+                        is TdApi.Error -> onResult(0, result.message)
+                        else -> onResult(0, "Telegram не вернул историю сообщений")
+                    }
+                }
+            }
+        }
+    }
     fun sendMessage(chatId: Long, text: String, onResult: (String?) -> Unit = {}) {
         val active = client
         val generation = clientGeneration
