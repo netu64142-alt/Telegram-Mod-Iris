@@ -726,6 +726,8 @@ private fun ChatScreen(
     var scheduledMessages by remember { mutableStateOf<List<IrisMessage>>(emptyList()) }
     var scheduledLoading by remember { mutableStateOf(false) }
     var scheduledError by remember { mutableStateOf<String?>(null) }
+    var olderMessagesLoading by remember(chat.id) { mutableStateOf(false) }
+    var hasOlderMessages by remember(chat.id) { mutableStateOf(true) }
     if (showScheduledDialog) {
         AlertDialog(
             onDismissRequest = { showScheduledDialog = false },
@@ -858,6 +860,28 @@ private fun ChatScreen(
                     reverseLayout = false,
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
+                    if (hasOlderMessages && messages.size >= 50) {
+                        item(key = "load_older_messages") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                TextButton(
+                                    enabled = !olderMessagesLoading,
+                                    onClick = {
+                                        olderMessagesLoading = true
+                                        TdLibManager.loadOlderMessages(chat.id) { added, error ->
+                                            olderMessagesLoading = false
+                                            if (error != null) {
+                                                Toast.makeText(context, "Не удалось загрузить историю: $error", Toast.LENGTH_LONG).show()
+                                            } else if (added == 0) {
+                                                hasOlderMessages = false
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(if (olderMessagesLoading) "Загружаю…" else "Загрузить предыдущие сообщения")
+                                }
+                            }
+                        }
+                    }
                     items(messages, key = { it.id }) { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
                             Surface(color = if (message.outgoing) palette.outgoing else palette.incoming, shape = RoundedCornerShape(14.dp)) {
