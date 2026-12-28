@@ -1,0 +1,12 @@
+Iris 0.6.1
+
+- Load older messages in chat history.
+- Cancel scheduled messages from the scheduled-message list.
+- Separate encrypted TDLib storage per Telegram account.
+- Local background notifications while the app process is running.
+
+Limitations:
+- Push notifications after the app process is stopped require a configured push service.
+- Voice and video calls are not implemented.
+- Some privacy behavior is limited by Telegram server-side rules.
+- This debug build has not been validated on every Android device.
