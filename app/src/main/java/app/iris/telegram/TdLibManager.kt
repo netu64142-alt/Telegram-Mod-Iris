@@ -700,6 +700,24 @@ object TdLibManager {
         }
     }
 
+    fun deleteScheduledMessage(chatId: Long, messageId: Long, onResult: (String?) -> Unit = {}) {
+        val active = client
+        val generation = clientGeneration
+        if (active == null) {
+            main.post { onResult("Нет подключения к Telegram") }
+            return
+        }
+        active.send(TdApi.DeleteMessages(chatId, longArrayOf(messageId), true)) { result ->
+            if (generation == clientGeneration) main.post {
+                if (generation != clientGeneration) return@post
+                when (result) {
+                    is TdApi.Ok -> onResult(null)
+                    is TdApi.Error -> onResult(result.message)
+                    else -> onResult("Telegram не подтвердил удаление запланированного сообщения")
+                }
+            }
+        }
+    }
     fun translateMessage(messageId: Long, targetLanguage: String = "ru", onResult: (String?) -> Unit = {}) {
         val active = client
         val generation = clientGeneration
