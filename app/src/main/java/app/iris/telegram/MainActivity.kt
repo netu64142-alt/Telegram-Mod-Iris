@@ -746,6 +746,18 @@ private fun ChatScreen(
                                     fontSize = 12.sp
                                 )
                                 Text(item.text, color = Color.White, fontSize = 14.sp)
+                                TextButton(
+                                    onClick = {
+                                        TdLibManager.deleteScheduledMessage(chat.id, item.id) { error ->
+                                            if (error != null) {
+                                                Toast.makeText(context, "Не удалось отменить отправку: $error", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                scheduledMessages = scheduledMessages.filterNot { it.id == item.id }
+                                            }
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                                ) { Text("Отменить отправку", color = Color(0xFFFF9999), fontSize = 12.sp) }
                             }
                             HorizontalDivider(color = Color.White.copy(alpha = .08f))
                         }
